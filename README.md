@@ -2,9 +2,7 @@
 
 **Lighthouse for MCP servers.** Scan any [Model Context Protocol](https://modelcontextprotocol.io) server and get a score for quality, security, performance and spec compliance.
 
-```bash
-npx mcpscore https://your-server.example.com/mcp
-```
+Example report:
 
 ```
 my-server 1.2.0
@@ -19,7 +17,9 @@ my-server 1.2.0
   warn   Tool "get-resource-reference" has undocumented parameters: resourceType.
 ```
 
-> **Status:** early development. The CLI and scanner work; the hosted web app is in progress.
+> **Status:** early development. The scanner works; the hosted website is in progress.
+>
+> This repository is public so the code can be viewed. It is **not open source**: the service is only available through the official website. See [LICENSE](LICENSE).
 
 ## What it checks
 
@@ -30,27 +30,11 @@ my-server 1.2.0
 
 Full list: [docs/rules.md](docs/rules.md). The scanner only reads metadata. It never calls your tools.
 
-## CLI usage
-
-```bash
-# Remote server (Streamable HTTP)
-npx mcpscore https://example.com/mcp
-
-# Local server over stdio (runs the command on your machine)
-npx mcpscore -- node ./build/index.js
-
-# Fail CI if the score drops below 80
-npx mcpscore --min-score 80 https://example.com/mcp
-
-# Full JSON report
-npx mcpscore --json https://example.com/mcp
-```
-
 ## Project structure
 
 ```
 packages/core   Scanner engine (rules, scoring, report schema)
-packages/cli    The `mcpscore` CLI
+packages/cli    Internal CLI used for development and testing
 apps/api        AWS Lambda handlers for the hosted scanner
 infra           AWS CDK stack (API Gateway, Lambda, SQS, DynamoDB, S3)
 docs            Architecture and rule reference
@@ -74,10 +58,10 @@ Synthesise the AWS infrastructure without deploying:
 pnpm synth
 ```
 
-## Contributing
+## Feedback
 
-New rules are the easiest way to contribute. See [CONTRIBUTING.md](CONTRIBUTING.md).
+Bug reports and rule ideas are welcome as issues. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licence
 
-[MIT](LICENSE)
+All rights reserved. The source is published for viewing only; see [LICENSE](LICENSE).

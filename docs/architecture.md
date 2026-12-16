@@ -29,7 +29,7 @@ flowchart LR
 
   Target[MCP server<br/>being scanned]
 
-  Dev -- "npx mcpscore" --> Target
+  Dev -- "internal CLI" --> Target
   Browser --> Web
   Browser -- "POST /scans, GET /scans/:id" --> API
   Web -- "GET /servers/:id (badges)" --> API
@@ -50,12 +50,12 @@ flowchart LR
 | Path | Purpose | Depends on |
 |---|---|---|
 | `packages/core` | Scanner engine: connect, discover, rules, scoring, report schema. No AWS, no UI. | MCP SDK, Ajv, Zod |
-| `packages/cli` | `mcpscore` command-line tool, published to npm. | core |
+| `packages/cli` | Internal command-line tool for development and testing. Not published. | core |
 | `apps/api` | Lambda handlers and AWS data access. | core, AWS SDK, undici |
 | `apps/web` | Next.js frontend on Vercel (planned). | API over HTTP |
 | `infra` | AWS CDK stack for everything in the AWS box above. | aws-cdk-lib |
 
-`core` has no knowledge of where it runs. The CLI, the Lambda worker and a future GitHub Action all run identical scans and produce identical scores.
+`core` has no knowledge of where it runs. The CLI and the Lambda worker run identical scans and produce identical scores.
 
 ## Scan pipeline
 
@@ -124,7 +124,7 @@ Full reports live in S3 (`reports/<scanId>.json`) because they can exceed Dynamo
 |---|---|
 | SSRF: user submits an internal URL | Custom undici connector checks every resolved address (and IP literals, and redirects) against private, loopback, link-local, metadata and other reserved ranges. Covers DNS rebinding because the check happens at connect time. https only. |
 | Side effects on scanned servers | Metadata only; tools are never invoked. |
-| Running untrusted code | The hosted scanner only scans remote URLs. stdio scans run on the user's own machine via the CLI. |
+| Running untrusted code | The hosted scanner only scans remote URLs. stdio scanning exists only in the internal CLI. |
 | Abuse and cost | API Gateway throttling, per-IP hourly limit, scan dedupe, SQS `maxConcurrency`, AWS Budgets alerts. |
 | Leaked credentials | CI deploys with GitHub OIDC. No AWS keys stored in GitHub. |
 | Supply chain | Lockfile, `pnpm audit` in CI, Dependabot, GitHub Actions pinned to commit SHAs, AWS SDK bundled at locked versions. |
@@ -142,6 +142,6 @@ Full reports live in S3 (`reports/<scanId>.json`) because they can exceed Dynamo
 
 - AI rules (Claude API): description clarity, paraphrased prompt injection, overlapping tools. Results cached by `definitionsHash`.
 - Next.js web app with report pages and SVG badges.
-- GitHub Action: fail a PR when the score drops.
+- Hosted API for CI checks (fail a PR when the score drops), using API keys issued by the website.
 - Sandboxed scans of npm/PyPI packages (fresh ECS Fargate task per scan, no inbound network).
 - Public leaderboard and nightly rescans (EventBridge Scheduler).

@@ -1,24 +1,16 @@
 # Contributing
 
-## Setup
+This project is source-available but not open source (see [LICENSE](LICENSE)).
 
-```bash
-pnpm install
-pnpm build
-pnpm test
-```
+## Welcome
 
-## Adding a rule
+- Bug reports and false positives or negatives in rules, as GitHub issues
+- Ideas for new rules, as GitHub issues
 
-1. Add the rule to the matching file in `packages/core/src/rules/` (`quality.ts`, `security.ts`, `compliance.ts` or `performance.ts`) and to that file's exported list.
-2. Rules must be pure: read only from `ctx.snapshot`, no network calls (AI rules are the planned exception).
-3. Use the `finding()` helper so ids and categories stay consistent.
-4. Add tests in `packages/core/test/rules.test.ts` covering a positive and a negative case.
-5. Document it in `docs/rules.md`.
+## Not accepted
 
-If a rule changes scores for existing servers, bump `SCORING_VERSION` in `packages/core/src/score.ts`.
+Pull requests with code are not accepted at this time. Please describe the change in an issue instead.
 
-## Pull requests
+## Security issues
 
-- Keep changes focused; one rule or fix per PR.
-- `pnpm build && pnpm typecheck && pnpm test` must pass.
+Do not open a public issue. See [SECURITY.md](SECURITY.md).
