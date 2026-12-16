@@ -13,6 +13,7 @@ describe("classifyScanError", () => {
     [new TypeError("fetch failed", { cause: withCode("ECONNREFUSED") }), "unreachable"],
     [new TypeError("fetch failed", { cause: withCode("ENOTFOUND") }), "unreachable"],
     [withCode(-32001), "timeout"],
+    [new DOMException("The operation timed out.", "TimeoutError"), "timeout"],
     [withCode(404), "not_mcp"],
     [new Error("something odd"), "unknown"],
     ["not even an error", "unknown"],

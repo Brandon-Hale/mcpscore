@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { APIGatewayProxyEventV2, APIGatewayProxyStructuredResultV2 } from "aws-lambda";
 import { enqueueScan } from "../lib/aws.js";
 import { config } from "../lib/config.js";
-import { createScan, getLatestScanForServer, isRateLimited } from "../lib/db.js";
+import { createScan, failScan, getLatestScanForServer, isRateLimited } from "../lib/db.js";
 import { error, json } from "../lib/http.js";
 import { normaliseServerUrl, serverIdFor, submitScanSchema, ValidationError } from "../lib/validate.js";
 
@@ -23,7 +23,7 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
 
   // Reuse a scan that is in progress or recent, so repeat submissions cost nothing.
   const latest = await getLatestScanForServer(serverId);
-  if (latest && isReusable(latest.status, latest.createdAt)) {
+  if (latest && isReusable(latest)) {
     return json(200, { scanId: latest.scanId, serverId, status: latest.status, reused: true });
   }
 
@@ -32,14 +32,23 @@ export async function handler(event: APIGatewayProxyEventV2): Promise<APIGateway
   }
 
   const scan = await createScan({ scanId: randomUUID(), serverId, url });
-  await enqueueScan({ scanId: scan.scanId, serverId, url });
+  try {
+    await enqueueScan({ scanId: scan.scanId, serverId, url });
+  } catch (e) {
+    // Without this the scan would sit in "queued" and block rescans of this server.
+    await failScan(scan.scanId, { code: "unknown", message: "The scan could not be started. Please try again." });
+    throw e;
+  }
   return json(202, { scanId: scan.scanId, serverId, status: scan.status, reused: false });
 }
 
-function isReusable(status: string, createdAt: string): boolean {
-  if (status === "queued" || status === "running") return true;
-  const ageSeconds = (Date.now() - Date.parse(createdAt)) / 1000;
-  return status === "done" && ageSeconds < config.dedupeWindowSeconds;
+/** Exported for tests. */
+export function isReusable(scan: { status: string; createdAt: string; updatedAt: string }, now = Date.now()): boolean {
+  if (scan.status === "queued" || scan.status === "running") {
+    // An in-progress scan that has not moved for a while was abandoned; start a fresh one.
+    return (now - Date.parse(scan.updatedAt)) / 1000 < config.staleScanSeconds;
+  }
+  return scan.status === "done" && (now - Date.parse(scan.createdAt)) / 1000 < config.dedupeWindowSeconds;
 }
 
 function parseBody(event: APIGatewayProxyEventV2): unknown {

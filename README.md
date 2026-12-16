@@ -23,9 +23,9 @@ my-server 1.2.0
 
 ## What it checks
 
-- **Security**: tool-poisoning patterns in descriptions, destructive tools without safety annotations
+- **Security**: tool-poisoning patterns in descriptions, destructive tools that claim to be safe
 - **Quality**: missing or vague descriptions, undocumented parameters, missing annotations
-- **Compliance**: valid JSON Schemas, tool naming, duplicate names, protocol version
+- **Compliance**: valid JSON Schemas, tool naming, duplicate names, protocol version, working resource and prompt lists
 - **Performance**: context-window cost of the tool list, tool count, handshake latency
 
 Full list: [docs/rules.md](docs/rules.md). The scanner only reads metadata. It never calls your tools.

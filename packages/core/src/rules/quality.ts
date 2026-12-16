@@ -73,7 +73,7 @@ export const missingAnnotations: Rule = {
   severity: "info",
   kind: "static",
   description: "Tool annotations (readOnlyHint, destructiveHint) help clients decide when to ask the user for confirmation.",
-  rationale: "Clients use readOnlyHint and destructiveHint to decide when to ask the user before running a tool.",
+  rationale: "Without annotations, clients must assume a tool may be destructive, so users get asked to approve even harmless reads and learn to click through.",
   remediation: "Set annotations.readOnlyHint to true for tools that only read data, or destructiveHint for tools that change or delete it.",
   run({ snapshot }) {
     return snapshot.tools

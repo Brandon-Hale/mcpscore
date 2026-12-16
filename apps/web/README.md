@@ -21,7 +21,7 @@ NEXT_PUBLIC_EXAMPLE_SERVERS="Well built=http://localhost:4100/good/mcp,Malicious
 | Name | Required | Example |
 |---|---|---|
 | `NEXT_PUBLIC_API_URL` | yes | `https://abc123.execute-api.ap-southeast-2.amazonaws.com` |
-| `NEXT_PUBLIC_SITE_URL` | yes in production | `https://mcpscore.vercel.app` |
+| `NEXT_PUBLIC_SITE_URL` | no (defaults to the Vercel production URL) | `https://mcpscore.vercel.app` |
 | `NEXT_PUBLIC_EXAMPLE_SERVERS` | no | `label=url,label=url` |
 
 ## Deploying to Vercel

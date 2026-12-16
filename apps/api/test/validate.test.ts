@@ -6,7 +6,7 @@ describe("normaliseServerUrl", () => {
     expect(normaliseServerUrl("https://Example.COM/mcp#x")).toBe("https://example.com/mcp");
   });
 
-  it.each(["http://example.com/mcp", "ftp://example.com", "not a url", "https://user:pass@example.com/mcp"])("rejects %s", (url) => {
+  it.each(["http://example.com/mcp", "ftp://example.com", "not a url", "https://user:pass@example.com/mcp", "https://example.com/mcp?api_key=secret"])("rejects %s", (url) => {
     expect(() => normaliseServerUrl(url)).toThrow(ValidationError);
   });
 });

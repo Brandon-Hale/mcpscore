@@ -1,11 +1,8 @@
 import { Ajv } from "ajv";
-import addFormatsModule from "ajv-formats";
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { LATEST_PROTOCOL_VERSION } from "@modelcontextprotocol/sdk/types.js";
 import type { Rule } from "../types.js";
 import { finding } from "./helpers.js";
-
-// ajv-formats ships CommonJS; under NodeNext the callable is on .default.
-const addFormats = addFormatsModule as unknown as typeof addFormatsModule.default;
 
 /** Tool name format recommended by the MCP specification (2025-11-25). */
 const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
@@ -20,17 +17,24 @@ export const invalidInputSchema: Rule = {
   rationale: "An invalid inputSchema can make clients reject the tool or send arguments the server cannot handle.",
   remediation: "Make inputSchema a valid JSON Schema object with \"type\": \"object\" and a \"properties\" map.",
   run({ snapshot }) {
-    const ajv = addFormats(new Ajv({ strict: false, validateSchema: true, logger: false }));
+    // Validate schemas against the JSON Schema meta-schema only. Compiling untrusted schemas
+    // would generate code from them, which is unnecessary risk for a structural check.
+    const draft2020 = new Ajv2020({ strict: false, logger: false });
+    const draft07 = new Ajv({ strict: false, logger: false });
     return snapshot.tools.flatMap((tool) => {
       if (tool.inputSchema?.type !== "object") {
         return [finding(this, `Tool "${tool.name}" inputSchema must have type "object".`, { target: tool.name })];
       }
+      // MCP defaults to JSON Schema 2020-12 unless the schema says otherwise.
+      const declared = typeof tool.inputSchema.$schema === "string" ? tool.inputSchema.$schema : "";
+      const ajv = declared.includes("draft-07") ? draft07 : draft2020;
       try {
-        ajv.compile(tool.inputSchema);
-        return [];
+        if (ajv.validateSchema(tool.inputSchema)) return [];
+        const reason = ajv.errorsText(ajv.errors, { dataVar: "inputSchema" });
+        return [finding(this, `Tool "${tool.name}" inputSchema is not valid JSON Schema: ${reason}`, { target: tool.name })];
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        return [finding(this, `Tool "${tool.name}" inputSchema is not valid JSON Schema: ${reason}`, { target: tool.name })];
+        return [finding(this, `Tool "${tool.name}" inputSchema could not be checked: ${reason}`, { target: tool.name, severity: "warn" })];
       }
     });
   },
@@ -86,4 +90,20 @@ export const outdatedProtocolVersion: Rule = {
   },
 };
 
-export const complianceRules: Rule[] = [invalidInputSchema, toolNameFormat, duplicateToolNames, outdatedProtocolVersion];
+export const listFailed: Rule = {
+  id: "compliance/list-failed",
+  title: "Declared capabilities work",
+  category: "compliance",
+  severity: "warn",
+  kind: "dynamic",
+  description: "If a server declares resources or prompts, listing them must succeed.",
+  rationale: "Clients call these lists when they see the capability. Errors there break or slow down client start-up.",
+  remediation: "Implement resources/list and prompts/list, or stop declaring capabilities the server does not support.",
+  run({ snapshot }) {
+    return Object.entries(snapshot.listErrors).map(([kind, error]) =>
+      finding(this, `Server declares ${kind} but listing them failed: ${error}`),
+    );
+  },
+};
+
+export const complianceRules: Rule[] = [invalidInputSchema, toolNameFormat, duplicateToolNames, outdatedProtocolVersion, listFailed];

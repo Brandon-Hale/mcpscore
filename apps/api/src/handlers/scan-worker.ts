@@ -6,6 +6,9 @@ import { claimScan, completeScan, failScan, releaseScan, upsertServer } from "..
 import { classifyScanError } from "../lib/scan-errors.js";
 import { safeFetch } from "../lib/ssrf.js";
 
+/** Longer than the worker Lambda's 90 s timeout, so a live worker is never displaced. */
+const WORKER_LEASE_MS = 120_000;
+
 /**
  * Processes scan jobs from SQS. Problems with the scanned server (unreachable, timeout,
  * blocked address) mark the scan failed. Infrastructure errors are rethrown so SQS retries
@@ -26,11 +29,16 @@ export async function handler(event: SQSEvent): Promise<SQSBatchResponse> {
 
 async function processRecord(record: SQSRecord): Promise<void> {
   const job = JSON.parse(record.body) as ScanJob;
-  if (!(await claimScan(job.scanId))) return; // already handled by another delivery
+  // A worker that held the scan longer than the Lambda timeout has died; its scan can be retaken.
+  const staleBefore = new Date(Date.now() - WORKER_LEASE_MS).toISOString();
+  if (!(await claimScan(job.scanId, staleBefore))) return; // finished, or held by a live worker
 
   let report: Report;
   try {
-    report = await scan({ type: "http", url: job.url }, { fetch: safeFetch, requestTimeoutMs: config.scanTimeoutMs });
+    report = await scan(
+      { type: "http", url: job.url },
+      { fetch: safeFetch, requestTimeoutMs: config.scanTimeoutMs, deadlineMs: config.scanDeadlineMs },
+    );
   } catch (error) {
     const failure = classifyScanError(error);
     console.warn(JSON.stringify({ msg: "scan failed", scanId: job.scanId, code: failure.code, error: String(error) }));

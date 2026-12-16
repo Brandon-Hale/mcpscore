@@ -73,17 +73,21 @@ export async function getLatestScanForServer(serverId: string): Promise<ScanReco
   return Items?.[0] ? toScan(Items[0]) : null;
 }
 
-/** Moves a queued scan to running. Returns false if another worker already took it. */
-export async function claimScan(scanId: string): Promise<boolean> {
+/**
+ * Moves a queued scan to running. Also reclaims a scan left "running" by a worker that died
+ * (e.g. a Lambda timeout) once it is older than `staleBefore`. Returns false if the scan is
+ * finished or another worker holds it.
+ */
+export async function claimScan(scanId: string, staleBefore: string): Promise<boolean> {
   try {
     await doc.send(
       new UpdateCommand({
         TableName: config.tableName,
         Key: scanKey(scanId),
         UpdateExpression: "SET #status = :running, updatedAt = :now",
-        ConditionExpression: "#status = :queued",
+        ConditionExpression: "#status = :queued OR (#status = :running AND updatedAt < :staleBefore)",
         ExpressionAttributeNames: { "#status": "status" },
-        ExpressionAttributeValues: { ":running": "running", ":queued": "queued", ":now": new Date().toISOString() },
+        ExpressionAttributeValues: { ":running": "running", ":queued": "queued", ":now": new Date().toISOString(), ":staleBefore": staleBefore },
       }),
     );
     return true;

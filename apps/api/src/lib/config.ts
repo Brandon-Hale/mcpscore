@@ -20,4 +20,8 @@ export const config = {
   get rateLimitPerHour() { return positiveInt("RATE_LIMIT_PER_HOUR", 20); },
   get dedupeWindowSeconds() { return positiveInt("DEDUPE_WINDOW_SECONDS", 600); },
   get scanTimeoutMs() { return positiveInt("SCAN_TIMEOUT_MS", 15_000); },
+  /** Whole-scan limit; must stay below the worker Lambda's timeout. */
+  get scanDeadlineMs() { return positiveInt("SCAN_DEADLINE_MS", 60_000); },
+  /** A queued or running scan older than this is treated as abandoned. */
+  get staleScanSeconds() { return positiveInt("STALE_SCAN_SECONDS", 300); },
 };

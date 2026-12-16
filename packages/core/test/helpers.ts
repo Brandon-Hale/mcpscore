@@ -12,6 +12,7 @@ export function snapshot(overrides: Partial<ServerSnapshot> = {}): ServerSnapsho
     tools: [],
     resources: [],
     prompts: [],
+    listErrors: {},
     timings: { connectMs: 10, listToolsMs: 5 },
     ...overrides,
   };
@@ -27,9 +28,17 @@ export function tool(overrides: Partial<Tool> & { name: string }): Tool {
 }
 
 /** Starts an in-memory MCP server that serves the given raw tool definitions. */
-export async function serveTools(tools: Tool[]): Promise<InMemoryTransport> {
-  const server = new Server({ name: "fixture", version: "0.0.1" }, { capabilities: { tools: {} } });
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools }));
+export async function serveTools(
+  tools: Tool[],
+  options: { declareResources?: boolean; delayMs?: number } = {},
+): Promise<InMemoryTransport> {
+  // Declaring resources without a handler makes resources/list fail, like a half-implemented server.
+  const capabilities = options.declareResources ? { tools: {}, resources: {} } : { tools: {} };
+  const server = new Server({ name: "fixture", version: "0.0.1" }, { capabilities });
+  server.setRequestHandler(ListToolsRequestSchema, async () => {
+    if (options.delayMs) await new Promise((resolve) => setTimeout(resolve, options.delayMs));
+    return { tools };
+  });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   await server.connect(serverTransport);
   return clientTransport;

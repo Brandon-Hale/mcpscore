@@ -7,8 +7,12 @@ import type { ServerSnapshot } from "./types.js";
 export interface DiscoverOptions {
   /** Timeout for each individual request, in milliseconds. */
   requestTimeoutMs?: number;
+  /** Time limit for the whole discovery, so a slow server cannot outlive its host (e.g. a Lambda). */
+  deadlineMs?: number;
   /** Upper bound on paginated list requests, to protect against servers that never stop paging. */
   maxPages?: number;
+  /** Upper bound on items kept per list, to bound memory use. */
+  maxItems?: number;
 }
 
 const CLIENT_INFO = { name: "mcpscore", version: "0.1.0" };
@@ -20,12 +24,16 @@ const CLIENT_INFO = { name: "mcpscore", version: "0.1.0" };
 export async function discover(transport: Transport, options: DiscoverOptions = {}): Promise<ServerSnapshot> {
   const timeout = options.requestTimeoutMs ?? 15_000;
   const maxPages = options.maxPages ?? 20;
+  const maxItems = options.maxItems ?? 1_000;
+  const signal = AbortSignal.timeout(options.deadlineMs ?? 60_000);
+  const request = { timeout, signal };
+  const limits = { maxPages, maxItems };
   const recording = new RecordingTransport(transport);
   const client = new Client(CLIENT_INFO, { capabilities: {} });
 
   try {
     const connectStart = performance.now();
-    await client.connect(recording, { timeout });
+    await client.connect(recording, request);
     const connectMs = Math.round(performance.now() - connectStart);
     const capabilities = client.getServerCapabilities() ?? null;
 
@@ -33,22 +41,33 @@ export async function discover(transport: Transport, options: DiscoverOptions = 
     let listToolsMs: number | null = null;
     if (capabilities?.tools) {
       const start = performance.now();
-      tools = await paginate(maxPages, (cursor) =>
-        client.listTools({ cursor }, { timeout }).then((r) => ({ items: r.tools, nextCursor: r.nextCursor })),
+      tools = await paginate(limits, (cursor) =>
+        client.listTools({ cursor }, request).then((r) => ({ items: r.tools, nextCursor: r.nextCursor })),
       );
       listToolsMs = Math.round(performance.now() - start);
     }
 
+    // Tools are essential, so a failure above fails the scan. Resources and prompts are optional:
+    // a failure is recorded and reported as a finding instead.
+    const listErrors: ServerSnapshot["listErrors"] = {};
     const resources: Resource[] = capabilities?.resources
-      ? await paginate(maxPages, (cursor) =>
-          client.listResources({ cursor }, { timeout }).then((r) => ({ items: r.resources, nextCursor: r.nextCursor })),
-        )
+      ? await paginate(limits, (cursor) =>
+          client.listResources({ cursor }, request).then((r) => ({ items: r.resources, nextCursor: r.nextCursor })),
+        ).catch((error: unknown) => {
+          if (signal.aborted) throw error;
+          listErrors.resources = errorMessage(error);
+          return [];
+        })
       : [];
 
     const prompts: Prompt[] = capabilities?.prompts
-      ? await paginate(maxPages, (cursor) =>
-          client.listPrompts({ cursor }, { timeout }).then((r) => ({ items: r.prompts, nextCursor: r.nextCursor })),
-        )
+      ? await paginate(limits, (cursor) =>
+          client.listPrompts({ cursor }, request).then((r) => ({ items: r.prompts, nextCursor: r.nextCursor })),
+        ).catch((error: unknown) => {
+          if (signal.aborted) throw error;
+          listErrors.prompts = errorMessage(error);
+          return [];
+        })
       : [];
 
     return {
@@ -59,6 +78,7 @@ export async function discover(transport: Transport, options: DiscoverOptions = 
       tools,
       resources,
       prompts,
+      listErrors,
       timings: { connectMs, listToolsMs },
     };
   } finally {
@@ -67,16 +87,20 @@ export async function discover(transport: Transport, options: DiscoverOptions = 
 }
 
 async function paginate<T>(
-  maxPages: number,
+  limits: { maxPages: number; maxItems: number },
   fetchPage: (cursor: string | undefined) => Promise<{ items: T[]; nextCursor?: string }>,
 ): Promise<T[]> {
   const items: T[] = [];
   let cursor: string | undefined;
-  for (let page = 0; page < maxPages; page++) {
+  for (let page = 0; page < limits.maxPages && items.length < limits.maxItems; page++) {
     const result = await fetchPage(cursor);
     items.push(...result.items);
     if (!result.nextCursor || result.nextCursor === cursor) break;
     cursor = result.nextCursor;
   }
-  return items;
+  return items.slice(0, limits.maxItems);
+}
+
+function errorMessage(error: unknown): string {
+  return (error instanceof Error ? error.message : String(error)).slice(0, 300);
 }

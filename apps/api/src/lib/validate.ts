@@ -23,6 +23,8 @@ export function normaliseServerUrl(raw: string, options: { allowHttp?: boolean }
   const allowed = options.allowHttp ? ["https:", "http:"] : ["https:"];
   if (!allowed.includes(url.protocol)) throw new ValidationError("Only https:// URLs can be scanned.");
   if (url.username || url.password) throw new ValidationError("URLs must not contain credentials.");
+  // Reports are public, and query strings often carry API keys.
+  if (url.search) throw new ValidationError("Remove the query string (?...) from the URL. Reports are public, so URLs must not contain keys or tokens.");
   url.hash = "";
   url.hostname = url.hostname.toLowerCase();
   return url.toString();

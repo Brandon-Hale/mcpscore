@@ -147,6 +147,11 @@ export const api = {
   getRules: () => request("/rules", rulesResponseSchema, { next: { revalidate: 3600 } }),
 };
 
+/** Public URL of this site, used in badge snippets and share links. */
 export function siteUrl(): string {
-  return (process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000").replace(/\/$/, "");
+  const configured = process.env.NEXT_PUBLIC_SITE_URL;
+  // Vercel sets this automatically, so production links work even if the variable is forgotten.
+  const vercel = process.env.VERCEL_PROJECT_PRODUCTION_URL;
+  const url = configured ?? (vercel ? `https://${vercel}` : "http://localhost:3000");
+  return url.replace(/\/$/, "");
 }

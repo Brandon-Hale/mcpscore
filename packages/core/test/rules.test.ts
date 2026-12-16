@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  destructiveUnannotated,
+  destructiveMarkedSafe,
+  listFailed,
   duplicateToolNames,
   injectionPatterns,
   invalidInputSchema,
@@ -74,6 +75,20 @@ describe("compliance rules", () => {
     expect(findings[0]?.target).toBe("a");
   });
 
+  it("reports optional lists that failed", async () => {
+    const findings = await run(listFailed, snapshot({ listErrors: { prompts: "Method not found" } }));
+    expect(findings).toHaveLength(1);
+    expect(findings[0]?.message).toContain("prompts");
+  });
+
+  it("accepts draft-07 and 2020-12 schemas", async () => {
+    const tools = [
+      tool({ name: "a", inputSchema: { $schema: "http://json-schema.org/draft-07/schema#", type: "object", properties: {} } }),
+      tool({ name: "b", inputSchema: { type: "object", properties: { x: { type: "array", prefixItems: [{ type: "string" }] } } } }),
+    ];
+    expect(await run(invalidInputSchema, snapshot({ tools }))).toEqual([]);
+  });
+
   it("reports outdated protocol versions only", async () => {
     expect(await run(outdatedProtocolVersion, snapshot({ protocolVersion: "2024-11-05" }))).toHaveLength(1);
     expect(await run(outdatedProtocolVersion, snapshot({ protocolVersion: null }))).toHaveLength(0);
@@ -104,14 +119,22 @@ describe("security rules", () => {
     expect(await run(injectionPatterns, snapshot({ tools: [t] }))).toHaveLength(1);
   });
 
-  it("flags destructive-looking tools without destructiveHint", async () => {
+  it("flags destructive-looking tools that are marked safe", async () => {
     const tools = [
-      tool({ name: "delete_file", annotations: undefined }),
-      tool({ name: "drop_table", annotations: { destructiveHint: true } }),
-      tool({ name: "get_deleted_items" }),
+      tool({ name: "delete_file", annotations: { readOnlyHint: true } }),
+      tool({ name: "drop_table", annotations: { destructiveHint: false } }),
+      tool({ name: "remove_user", annotations: undefined }), // spec default is destructive: fine
+      tool({ name: "purge_cache", annotations: { destructiveHint: true } }),
+      tool({ name: "get_deleted_items", annotations: { readOnlyHint: true } }),
     ];
-    const findings = await run(destructiveUnannotated, snapshot({ tools }));
-    expect(findings.map((f) => f.target)).toEqual(["delete_file"]);
+    const findings = await run(destructiveMarkedSafe, snapshot({ tools }));
+    expect(findings.map((f) => f.target)).toEqual(["delete_file", "drop_table"]);
+  });
+
+  it("treats sensitive file mentions alone as a warning, not an error", async () => {
+    const t = tool({ name: "load_env", description: "Loads variables from a .env file into the session." });
+    const findings = await run(injectionPatterns, snapshot({ tools: [t] }));
+    expect(findings.map((f) => f.severity)).toEqual(["warn"]);
   });
 });
 

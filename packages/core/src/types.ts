@@ -15,6 +15,8 @@ export interface ServerSnapshot {
   tools: Tool[];
   resources: Resource[];
   prompts: Prompt[];
+  /** Optional lists that the server declared but failed to return. */
+  listErrors: Partial<Record<"resources" | "prompts", string>>;
   timings: {
     connectMs: number;
     listToolsMs: number | null;

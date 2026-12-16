@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { ScanForm } from "@/components/ScanForm";
 
 const CHECKS: { icon: ReactNode; title: string; body: string }[] = [
-  { icon: <ShieldOutlined />, title: "Security", body: "Hidden instructions in tool descriptions, and destructive tools that clients won't ask before running." },
+  { icon: <ShieldOutlined />, title: "Security", body: "Hidden instructions in tool descriptions, and destructive tools that falsely claim to be safe." },
   { icon: <DescriptionOutlined />, title: "Quality", body: "Clear descriptions, documented parameters and safety annotations, so models use your tools correctly." },
   { icon: <RuleOutlined />, title: "Compliance", body: "Valid input schemas, spec-compliant tool names and an up-to-date protocol version." },
   { icon: <SpeedOutlined />, title: "Performance", body: "How much context your tool list consumes, how many tools you expose and handshake speed." },
@@ -55,7 +55,7 @@ export default function HomePage() {
             What gets checked
           </Typography>
           <Typography color="text.secondary" sx={{ mb: 5, maxWidth: 560 }}>
-            Thirteen checks across four categories. Any security error fails a server, however good the rest is.
+            Checks across four categories. Any security error fails a server, however good the rest is.
           </Typography>
           <Grid container spacing={2.5}>
             {CHECKS.map((check) => (

@@ -63,6 +63,7 @@ The website imports nothing from the other packages. It validates every API resp
 
 1. **Connect** over Streamable HTTP (CLI and API) or stdio (CLI only).
 2. **Discover**: `initialize` handshake, then paginated `tools/list`, `resources/list`, `prompts/list`. Records timings and the negotiated protocol version.
+   Discovery has an overall deadline (60 s by default) and keeps at most 1,000 items per list. If optional resource or prompt listing fails, the scan continues and reports it.
 3. **Evaluate** every rule against a read-only snapshot. A crashing rule becomes an `info` finding and never fails the scan.
 4. **Score** with a deterministic, versioned formula (see below).
 5. **Report** as versioned JSON (`reportSchema` in `packages/core/src/report.ts`).
