@@ -10,7 +10,7 @@ import { normaliseServerUrl, serverIdFor, submitScanSchema, ValidationError } fr
 export async function handler(event: APIGatewayProxyEventV2): Promise<APIGatewayProxyStructuredResultV2> {
   const body = parseBody(event);
   const parsed = submitScanSchema.safeParse(body);
-  if (!parsed.success) return error(400, "Body must be JSON with a \"url\" string.");
+  if (!parsed.success) return error(400, "Body must be JSON with a \"url\" string (a URL or a domain).");
 
   let url: string;
   try {

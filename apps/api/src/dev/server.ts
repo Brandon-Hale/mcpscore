@@ -6,9 +6,10 @@
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { ruleCatalogue, scan, SCORING_VERSION, type Report } from "@mcpscore/core";
+import { candidateTargets, ruleCatalogue, scanFirstReachable, SCORING_VERSION, type Report } from "@mcpscore/core";
+import { searchRegistry } from "../lib/registry.js";
 import { classifyScanError, type ScanErrorCode } from "../lib/scan-errors.js";
-import { isScanId, isServerId, normaliseServerUrl, serverIdFor, submitScanSchema, ValidationError } from "../lib/validate.js";
+import { isScanId, isServerId, normaliseServerUrl, searchQuerySchema, serverIdFor, submitScanSchema, ValidationError } from "../lib/validate.js";
 import { demoServerNames, startDemoServers } from "./demo-servers.js";
 
 const PORT = Number(process.env.PORT ?? 4000);
@@ -36,7 +37,7 @@ async function runScan(record: DevScan): Promise<void> {
   record.status = "running";
   record.updatedAt = new Date().toISOString();
   try {
-    const report = await scan({ type: "http", url: record.url }, { requestTimeoutMs: 15_000 });
+    const report = await scanFirstReachable(candidateTargets(record.url), { requestTimeoutMs: 15_000 });
     Object.assign(record, { status: "done", score: report.score.overall, grade: report.score.grade, report, updatedAt: new Date().toISOString() });
     servers.set(record.serverId, {
       serverId: record.serverId,
@@ -82,6 +83,16 @@ async function route(req: IncomingMessage): Promise<{ status: number; body: unkn
   if (req.method === "GET" && resource === "servers" && isServerId(id)) {
     const record = servers.get(id);
     return record ? { status: 200, body: record } : { status: 404, body: { error: "Server not found." } };
+  }
+
+  if (req.method === "GET" && url.pathname === "/search") {
+    const query = searchQuerySchema.safeParse(url.searchParams.get("q") ?? "");
+    if (!query.success) return { status: 400, body: { error: "Search for 2 to 100 characters." } };
+    try {
+      return { status: 200, body: { query: query.data, results: await searchRegistry(query.data, { signal: AbortSignal.timeout(5_000) }) } };
+    } catch {
+      return { status: 502, body: { error: "Server search is unavailable right now. You can still paste a URL." } };
+    }
   }
 
   if (req.method === "GET" && url.pathname === "/rules") {

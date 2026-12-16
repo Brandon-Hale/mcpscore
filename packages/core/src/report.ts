@@ -48,6 +48,7 @@ export const reportSchema = z.object({
   schemaVersion: z.literal(REPORT_SCHEMA_VERSION),
   scoringVersion: z.string(),
   target: z.string(),
+  transport: z.enum(["streamable-http", "sse", "stdio"]),
   scannedAt: z.iso.datetime(),
   durationMs: z.number().int().nonnegative(),
   server: z.object({

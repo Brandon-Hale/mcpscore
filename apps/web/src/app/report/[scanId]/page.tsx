@@ -63,10 +63,11 @@ export default async function ReportPage({ params }: Props) {
             </Typography>
             {report.server.version && <Chip size="small" label={`v${report.server.version}`} variant="outlined" />}
           </Box>
-          <Typography sx={{ fontFamily: "var(--font-mono)", fontSize: "0.9rem", color: "text.secondary", mt: 1, wordBreak: "break-all" }}>{scan.url}</Typography>
+          <Typography sx={{ fontFamily: "var(--font-mono)", fontSize: "0.9rem", color: "text.secondary", mt: 1, wordBreak: "break-all" }}>{report.target}</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
             Scanned <time dateTime={report.scannedAt}>{scannedAt.toLocaleString("en-AU", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" })} UTC</time>
             {" · "}Protocol {report.server.protocolVersion ?? "unknown"}
+            {report.transport === "sse" && " (legacy SSE transport)"}
             {" · "}
             {plural(report.server.toolCount, "tool")}, {plural(report.server.resourceCount, "resource")}, {plural(report.server.promptCount, "prompt")}
           </Typography>

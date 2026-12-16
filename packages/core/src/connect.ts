@@ -1,9 +1,13 @@
+import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import type { FetchLike, Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 
+/** Streamable HTTP is current; SSE is the deprecated transport that older servers still use. */
+export type HttpTransportKind = "streamable-http" | "sse";
+
 export type ScanTarget =
-  | { type: "http"; url: string; headers?: Record<string, string> }
+  | { type: "http"; url: string; transport?: HttpTransportKind; headers?: Record<string, string> }
   | { type: "stdio"; command: string; args?: string[]; env?: Record<string, string>; cwd?: string };
 
 export interface TransportOptions {
@@ -18,9 +22,13 @@ export function createTransport(target: ScanTarget, options: TransportOptions = 
       if (url.protocol !== "https:" && url.protocol !== "http:") {
         throw new Error(`Unsupported URL protocol: ${url.protocol}`);
       }
+      const requestInit = target.headers ? { headers: target.headers } : undefined;
+      if (target.transport === "sse") {
+        return new SSEClientTransport(url, { fetch: options.fetch, requestInit });
+      }
       return new StreamableHTTPClientTransport(url, {
         fetch: options.fetch,
-        requestInit: target.headers ? { headers: target.headers } : undefined,
+        requestInit,
         reconnectionOptions: {
           maxRetries: 0,
           initialReconnectionDelay: 1000,

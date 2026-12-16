@@ -13,6 +13,8 @@ export interface DiscoverOptions {
   maxPages?: number;
   /** Upper bound on items kept per list, to bound memory use. */
   maxItems?: number;
+  /** Aborts discovery early, e.g. a deadline shared across several attempts. */
+  signal?: AbortSignal;
 }
 
 const CLIENT_INFO = { name: "mcpscore", version: "0.1.0" };
@@ -25,7 +27,8 @@ export async function discover(transport: Transport, options: DiscoverOptions = 
   const timeout = options.requestTimeoutMs ?? 15_000;
   const maxPages = options.maxPages ?? 20;
   const maxItems = options.maxItems ?? 1_000;
-  const signal = AbortSignal.timeout(options.deadlineMs ?? 60_000);
+  const deadline = AbortSignal.timeout(options.deadlineMs ?? 60_000);
+  const signal = options.signal ? AbortSignal.any([deadline, options.signal]) : deadline;
   const request = { timeout, signal };
   const limits = { maxPages, maxItems };
   const recording = new RecordingTransport(transport);

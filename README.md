@@ -30,6 +30,8 @@ my-server 1.2.0
 
 Full list: [docs/rules.md](docs/rules.md). The scanner only reads metadata. It never calls your tools.
 
+Find servers by name (searched in the official MCP Registry), or enter a domain or URL. Given just a domain, mcpscore tries the usual endpoints (`/mcp`, `/sse`) for you. Both current Streamable HTTP and legacy SSE servers are supported.
+
 ## Project structure
 
 ```

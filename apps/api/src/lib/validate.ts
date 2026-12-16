@@ -9,24 +9,35 @@ export const submitScanSchema = z.object({
 
 export class ValidationError extends Error {}
 
+export const searchQuerySchema = z.string().trim().min(2).max(100);
+
 /**
- * Normalises a submitted server URL so equivalent URLs map to the same server.
- * Only https is accepted: the hosted scanner should not be usable to probe plain-HTTP services.
+ * Normalises a submitted server address so equivalent inputs map to the same server.
+ * Accepts a full URL or a bare domain (assumed https). The scanner later tries the usual
+ * endpoints when no path is given. Only https is accepted in production, so the hosted
+ * scanner cannot be used to probe plain-HTTP services.
  */
 export function normaliseServerUrl(raw: string, options: { allowHttp?: boolean } = {}): string {
+  const trimmed = raw.trim();
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
+  const isLocal = /^(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(trimmed);
+  const withScheme = hasScheme ? trimmed : `${options.allowHttp && isLocal ? "http" : "https"}://${trimmed}`;
+
   let url: URL;
   try {
-    url = new URL(raw);
+    url = new URL(withScheme);
   } catch {
-    throw new ValidationError("Not a valid URL.");
+    throw new ValidationError("Enter a URL or domain, for example mcp.example.com.");
   }
   const allowed = options.allowHttp ? ["https:", "http:"] : ["https:"];
   if (!allowed.includes(url.protocol)) throw new ValidationError("Only https:// URLs can be scanned.");
   if (url.username || url.password) throw new ValidationError("URLs must not contain credentials.");
   // Reports are public, and query strings often carry API keys.
   if (url.search) throw new ValidationError("Remove the query string (?...) from the URL. Reports are public, so URLs must not contain keys or tokens.");
+  if (!url.hostname.includes(".") && !(options.allowHttp && url.hostname === "localhost")) {
+    throw new ValidationError("Enter a full domain, for example mcp.example.com.");
+  }
   url.hash = "";
-  url.hostname = url.hostname.toLowerCase();
   return url.toString();
 }
 

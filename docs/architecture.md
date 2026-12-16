@@ -33,7 +33,8 @@ flowchart LR
   Browser --> Web
   Browser -- "POST /scans, GET /scans/:id" --> API
   Web -- "GET /servers/:id (badges)" --> API
-  API --> Submit & GetScan & GetServer
+  API --> Submit & GetScan & GetServer & Search[search λ]
+  Search -- "server search" --> Registry[(Official MCP Registry)]
   Submit --> DDB
   Submit --> Queue
   Queue --> Worker
@@ -61,7 +62,7 @@ The website imports nothing from the other packages. It validates every API resp
 
 ## Scan pipeline
 
-1. **Connect** over Streamable HTTP (CLI and API) or stdio (CLI only).
+1. **Resolve and connect.** Input can be a full URL or a bare domain. With no path, the scanner tries `/mcp`, `/` and `/sse` in turn, moving on only when an endpoint answers but is not MCP; unreachable hosts, auth failures and timeouts stop immediately. Transports: Streamable HTTP, legacy SSE, and stdio (CLI only).
 2. **Discover**: `initialize` handshake, then paginated `tools/list`, `resources/list`, `prompts/list`. Records timings and the negotiated protocol version.
    Discovery has an overall deadline (60 s by default) and keeps at most 1,000 items per list. If optional resource or prompt listing fails, the scan continues and reports it.
 3. **Evaluate** every rule against a read-only snapshot. A crashing rule becomes an `info` finding and never fails the scan.
@@ -145,7 +146,7 @@ Full reports live in S3 (`reports/<scanId>.json`) because they can exceed Dynamo
 
 | Route | Rendering | Purpose |
 |---|---|---|
-| `/` | static | Scan form, what gets checked, how it works |
+| `/` | static | One input: a name searches the MCP Registry as you type; a domain or URL is scanned directly |
 | `/scan/[scanId]` | client, polls every 1.5 s | Progress, then redirects to the report; friendly message per `errorCode` |
 | `/report/[scanId]` | server | Score dial, category bars, issues with why/how to fix, tools table, badge snippet |
 | `/rules` | server, data cached 1 h | Every rule with rationale and remediation |

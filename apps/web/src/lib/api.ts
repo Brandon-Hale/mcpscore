@@ -29,6 +29,7 @@ const toolSchema = z.object({
 const reportSchema = z.object({
   scoringVersion: z.string(),
   target: z.string(),
+  transport: z.enum(["streamable-http", "sse", "stdio"]),
   scannedAt: z.string(),
   durationMs: z.number(),
   server: z.object({
@@ -90,6 +91,18 @@ const ruleSchema = z.object({
   remediation: z.string(),
 });
 
+const registryServerSchema = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  version: z.string().nullable(),
+  websiteUrl: z.string().nullable(),
+  iconUrl: z.string().nullable(),
+  remotes: z.array(z.object({ type: z.string(), url: z.string(), requiresAuth: z.boolean(), scannable: z.boolean() })),
+});
+
+const searchResponseSchema = z.object({ query: z.string(), results: z.array(registryServerSchema) });
+
 const rulesResponseSchema = z.object({ scoringVersion: z.string(), rules: z.array(ruleSchema) });
 const errorSchema = z.object({ error: z.string() });
 
@@ -99,6 +112,7 @@ export type Finding = z.infer<typeof findingSchema>;
 export type ToolSummary = z.infer<typeof toolSchema>;
 export type ServerSummary = z.infer<typeof serverSchema>;
 export type RuleInfo = z.infer<typeof ruleSchema>;
+export type RegistryServer = z.infer<typeof registryServerSchema>;
 
 export class ApiError extends Error {
   constructor(
@@ -145,6 +159,7 @@ export const api = {
   getServer: (serverId: string) =>
     orNull(request(`/servers/${encodeURIComponent(serverId)}`, serverSchema, { next: { revalidate: 300 } })),
   getRules: () => request("/rules", rulesResponseSchema, { next: { revalidate: 3600 } }),
+  search: (query: string, signal?: AbortSignal) => request(`/search?q=${encodeURIComponent(query)}`, searchResponseSchema, { signal }),
 };
 
 /** Public URL of this site, used in badge snippets and share links. */

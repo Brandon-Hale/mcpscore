@@ -19,7 +19,7 @@ const CHECKS: { icon: ReactNode; title: string; body: string }[] = [
 ];
 
 const STEPS = [
-  { title: "Paste your endpoint", body: "The URL of a remote MCP server using Streamable HTTP." },
+  { title: "Find your server", body: "Search the official MCP Registry by name, or paste a domain or URL." },
   { title: "We read its metadata", body: "Tools, resources and prompts are listed. Nothing is ever called or changed." },
   { title: "Get a graded report", body: "A score out of 100, every issue with how to fix it, and a badge for your README." },
 ];

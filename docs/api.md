@@ -11,7 +11,7 @@ All responses are JSON. Errors have the shape `{ "error": string }`.
 
 Starts a scan, or returns a recent one for the same server.
 
-Request: `{ "url": "https://example.com/mcp" }` (https only in production)
+Request: `{ "url": "https://example.com/mcp" }`. `url` may also be a bare domain (`mcp.example.com`), which is treated as https. When no path is given, the scanner tries `/mcp`, `/` and then `/sse` (legacy transport). https only in production; query strings are rejected because reports are public.
 
 | Status | Body |
 |---|---|
@@ -40,7 +40,8 @@ Finished scans never change and may be cached.
 {
   "schemaVersion": "1",
   "scoringVersion": "1",
-  "target": "https://example.com/mcp",
+  "target": "https://example.com/mcp",   // the endpoint actually scanned
+  "transport": "streamable-http",       // or "sse" (legacy) or "stdio" (CLI only)
   "scannedAt": "2026-12-16T04:00:00.000Z",
   "durationMs": 512,
   "server": { "name": "weather", "version": "1.0.0", "protocolVersion": "2025-11-25", "toolCount": 2, "resourceCount": 0, "promptCount": 0 },
@@ -51,6 +52,27 @@ Finished scans never change and may be cached.
   "rulesRun": ["quality/tool-missing-description", "…"]
 }
 ```
+
+## GET /search?q={query}
+
+Searches the official MCP Registry for remote servers (2 to 100 characters). Results are cached for 5 minutes.
+
+```jsonc
+{
+  "query": "weather",
+  "results": [{
+    "name": "ai.example/weather",
+    "title": "Example Weather",          // nullable
+    "description": "…",                  // nullable
+    "version": "1.0.0",                  // nullable
+    "websiteUrl": "https://…",           // nullable, https only
+    "iconUrl": "https://…",              // nullable, https only
+    "remotes": [{ "type": "streamable-http", "url": "https://…/mcp", "requiresAuth": false, "scannable": true }]
+  }]
+}
+```
+
+Only active, latest-version servers with at least one remote endpoint are returned. `scannable` is false for unsupported transports or URLs with placeholders. Returns 502 if the registry is unreachable.
 
 ## GET /servers/{serverId}
 

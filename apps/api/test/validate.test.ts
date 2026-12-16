@@ -6,7 +6,17 @@ describe("normaliseServerUrl", () => {
     expect(normaliseServerUrl("https://Example.COM/mcp#x")).toBe("https://example.com/mcp");
   });
 
-  it.each(["http://example.com/mcp", "ftp://example.com", "not a url", "https://user:pass@example.com/mcp", "https://example.com/mcp?api_key=secret"])("rejects %s", (url) => {
+  it("accepts a bare domain as https", () => {
+    expect(normaliseServerUrl("mcp.example.com")).toBe("https://mcp.example.com/");
+    expect(normaliseServerUrl("  example.com/v1/mcp ")).toBe("https://example.com/v1/mcp");
+  });
+
+  it("allows plain-http localhost only when asked", () => {
+    expect(normaliseServerUrl("localhost:4100/good/mcp", { allowHttp: true })).toBe("http://localhost:4100/good/mcp");
+    expect(() => normaliseServerUrl("localhost:4100/good/mcp")).toThrow(ValidationError);
+  });
+
+  it.each(["http://example.com/mcp", "ftp://example.com", "not a url", "weather", "https://user:pass@example.com/mcp", "https://example.com/mcp?api_key=secret"])("rejects %s", (url) => {
     expect(() => normaliseServerUrl(url)).toThrow(ValidationError);
   });
 });

@@ -1,5 +1,5 @@
 import type { SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
-import { scan, type Report } from "@mcpscore/core";
+import { candidateTargets, scanFirstReachable, type Report } from "@mcpscore/core";
 import { putReport, reportKeyFor, type ScanJob } from "../lib/aws.js";
 import { config } from "../lib/config.js";
 import { claimScan, completeScan, failScan, releaseScan, upsertServer } from "../lib/db.js";
@@ -35,10 +35,12 @@ async function processRecord(record: SQSRecord): Promise<void> {
 
   let report: Report;
   try {
-    report = await scan(
-      { type: "http", url: job.url },
-      { fetch: safeFetch, requestTimeoutMs: config.scanTimeoutMs, deadlineMs: config.scanDeadlineMs },
-    );
+    // Tries the given URL, or the usual endpoints (/mcp, /, /sse) when no path was given.
+    report = await scanFirstReachable(candidateTargets(job.url), {
+      fetch: safeFetch,
+      requestTimeoutMs: config.scanTimeoutMs,
+      deadlineMs: config.scanDeadlineMs,
+    });
   } catch (error) {
     const failure = classifyScanError(error);
     console.warn(JSON.stringify({ msg: "scan failed", scanId: job.scanId, code: failure.code, error: String(error) }));
