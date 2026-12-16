@@ -1,6 +1,8 @@
 import { ConditionalCheckFailedException, DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import type { Grade } from "@mcpscore/core";
+import { aiReviewSchema, type AiReview, type Grade } from "@mcpscore/core";
+import { z } from "zod";
+import type { ReviewStore } from "./ai.js";
 import { config } from "./config.js";
 import type { ScanError, ScanErrorCode } from "./scan-errors.js";
 
@@ -9,6 +11,8 @@ import type { ScanError, ScanErrorCode } from "./scan-errors.js";
  *   Scan    PK=SCAN#<scanId>           SK=SCAN   GSI1: SERVER#<serverId> / <createdAt>
  *   Server  PK=SERVER#<serverId>       SK=META   GSI2: LEADERBOARD / <score>#<serverId>
  *   Rate    PK=RATE#<ip>#<hourWindow>  SK=RATE   expires via TTL
+ *   Review  PK=AIREVIEW#<cacheKey>     SK=AIREVIEW  cached AI review, expires via TTL
+ *   Quota   PK=AIQUOTA#<yyyy-mm-dd>    SK=AIQUOTA   AI reviews started that day, expires via TTL
  */
 const doc = DynamoDBDocumentClient.from(new DynamoDBClient({}), { marshallOptions: { removeUndefinedValues: true } });
 
@@ -35,6 +39,8 @@ export interface ServerRecord {
   latestScanId: string;
   latestScore: number;
   latestGrade: Grade;
+  /** Missing on records written before tool counts were stored. */
+  toolCount?: number;
   updatedAt: string;
 }
 
@@ -166,15 +172,74 @@ export async function upsertServer(server: ServerRecord): Promise<void> {
 
 export async function getServer(serverId: string): Promise<ServerRecord | null> {
   const { Item } = await doc.send(new GetCommand({ TableName: config.tableName, Key: serverKey(serverId) }));
-  if (!Item) return null;
+  return Item ? toServer(Item) : null;
+}
+
+export interface LeaderboardPage {
+  servers: (ServerRecord & { rank: number })[];
+  nextCursor: string | null;
+}
+
+/** Servers by latest score, highest first. Only servers with a successful scan are listed. */
+export async function listLeaderboard(limit: number, cursor: LeaderboardCursor | null): Promise<LeaderboardPage> {
+  const { Items = [], LastEvaluatedKey } = await doc.send(
+    new QueryCommand({
+      TableName: config.tableName,
+      IndexName: "GSI2",
+      KeyConditionExpression: "GSI2PK = :pk",
+      ExpressionAttributeValues: { ":pk": "LEADERBOARD" },
+      ScanIndexForward: false,
+      Limit: limit,
+      ...(cursor ? { ExclusiveStartKey: cursor.key } : {}),
+    }),
+  );
+  const firstRank = cursor?.rank ?? 1;
+  const servers = Items.map((item, i) => ({ ...toServer(item), rank: firstRank + i }));
+  const next = LastEvaluatedKey ? encodeCursor({ key: LastEvaluatedKey as LeaderboardCursor["key"], rank: firstRank + Items.length }) : null;
+  return { servers, nextCursor: next };
+}
+
+export interface LeaderboardCursor {
+  key: { PK: string; SK: string; GSI2PK: string; GSI2SK: string };
+  rank: number;
+}
+
+const cursorSchema = z.object({
+  key: z.object({
+    PK: z.string().regex(/^SERVER#[A-Za-z0-9_-]{22}$/),
+    SK: z.literal("META"),
+    GSI2PK: z.literal("LEADERBOARD"),
+    GSI2SK: z.string().regex(/^\d{3}#[A-Za-z0-9_-]{22}$/),
+  }),
+  rank: z.number().int().min(1).max(1_000_000),
+});
+
+export function encodeCursor(cursor: LeaderboardCursor): string {
+  return Buffer.from(JSON.stringify(cursor)).toString("base64url");
+}
+
+/** Returns null for anything that is not a cursor this API issued. */
+export function decodeCursor(raw: string): LeaderboardCursor | null {
+  if (raw.length > 500) return null;
+  try {
+    const parsed = cursorSchema.safeParse(JSON.parse(Buffer.from(raw, "base64url").toString("utf8")));
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}
+
+function toServer(item: Record<string, unknown>): ServerRecord {
+  const record = item as unknown as ServerRecord;
   return {
-    serverId: Item.serverId,
-    url: Item.url,
-    name: Item.name ?? null,
-    latestScanId: Item.latestScanId,
-    latestScore: Item.latestScore,
-    latestGrade: Item.latestGrade,
-    updatedAt: Item.updatedAt,
+    serverId: record.serverId,
+    url: record.url,
+    name: record.name ?? null,
+    latestScanId: record.latestScanId,
+    latestScore: record.latestScore,
+    latestGrade: record.latestGrade,
+    ...(typeof record.toolCount === "number" ? { toolCount: record.toolCount } : {}),
+    updatedAt: record.updatedAt,
   };
 }
 
@@ -193,6 +258,44 @@ export async function isRateLimited(ip: string, limitPerHour: number): Promise<b
   );
   return (Attributes?.count as number) > limitPerHour;
 }
+
+const REVIEW_TTL_SECONDS = 90 * 24 * 3600;
+
+/** AI review cache and daily limit, stored in the main table. */
+export const dynamoReviewStore: ReviewStore = {
+  async getReview(cacheKey) {
+    const { Item } = await doc.send(new GetCommand({ TableName: config.tableName, Key: { PK: `AIREVIEW#${cacheKey}`, SK: "AIREVIEW" } }));
+    const parsed = aiReviewSchema.safeParse(Item?.review);
+    return parsed.success ? parsed.data : null;
+  },
+  async putReview(cacheKey, review: AiReview) {
+    await doc.send(
+      new PutCommand({
+        TableName: config.tableName,
+        Item: { PK: `AIREVIEW#${cacheKey}`, SK: "AIREVIEW", review, createdAt: new Date().toISOString(), ttl: Math.floor(Date.now() / 1000) + REVIEW_TTL_SECONDS },
+      }),
+    );
+  },
+  async takeDailyQuota(limit) {
+    const day = new Date().toISOString().slice(0, 10);
+    try {
+      await doc.send(
+        new UpdateCommand({
+          TableName: config.tableName,
+          Key: { PK: `AIQUOTA#${day}`, SK: "AIQUOTA" },
+          UpdateExpression: "ADD #count :one SET #ttl = if_not_exists(#ttl, :ttl)",
+          ConditionExpression: "attribute_not_exists(#count) OR #count < :limit",
+          ExpressionAttributeNames: { "#count": "count", "#ttl": "ttl" },
+          ExpressionAttributeValues: { ":one": 1, ":limit": limit, ":ttl": Math.floor(Date.now() / 1000) + 2 * 24 * 3600 },
+        }),
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof ConditionalCheckFailedException) return false;
+      throw error;
+    }
+  },
+};
 
 function toScan(item: Record<string, unknown>): ScanRecord {
   const { PK: _pk, SK: _sk, GSI1PK: _g1, GSI1SK: _g1s, ...rest } = item;

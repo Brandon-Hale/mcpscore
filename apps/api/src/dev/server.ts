@@ -2,11 +2,12 @@
  * Local stand-in for the AWS API, for developing the website without an AWS account.
  * Implements the same HTTP contract (docs/api.md), runs real scans, keeps results in memory,
  * and does NOT apply the private-address guard, so local MCP servers can be scanned.
- * Never deploy this.
+ * Set ANTHROPIC_API_KEY to include the AI review. Never deploy this.
  */
 import { randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { candidateTargets, ruleCatalogue, scanFirstReachable, SCORING_VERSION, type Report } from "@mcpscore/core";
+import { candidateTargets, ruleCatalogue, scanFirstReachable, SCORING_VERSION, type AiReview, type Report } from "@mcpscore/core";
+import { createReviewer } from "../lib/ai.js";
 import { searchRegistry } from "../lib/registry.js";
 import { classifyScanError, type ScanErrorCode } from "../lib/scan-errors.js";
 import { isScanId, isServerId, normaliseServerUrl, searchQuerySchema, serverIdFor, submitScanSchema, ValidationError } from "../lib/validate.js";
@@ -31,13 +32,30 @@ interface DevScan {
 }
 
 const scans = new Map<string, DevScan>();
-const servers = new Map<string, { serverId: string; url: string; name: string | null; latestScanId: string; latestScore: number; latestGrade: string; updatedAt: string }>();
+const servers = new Map<
+  string,
+  { serverId: string; url: string; name: string | null; latestScanId: string; latestScore: number; latestGrade: string; toolCount: number; updatedAt: string }
+>();
+
+const reviews = new Map<string, AiReview>();
+let reviewsToday = 0;
+const reviewer = createReviewer({
+  store: {
+    getReview: async (key) => reviews.get(key) ?? null,
+    putReview: async (key, review) => void reviews.set(key, review),
+    takeDailyQuota: async (limit) => ++reviewsToday <= limit,
+  },
+  loadApiKey: async () => process.env.ANTHROPIC_API_KEY || null,
+  dailyLimit: 50,
+  timeoutMs: 90_000,
+  effort: "medium",
+});
 
 async function runScan(record: DevScan): Promise<void> {
   record.status = "running";
   record.updatedAt = new Date().toISOString();
   try {
-    const report = await scanFirstReachable(candidateTargets(record.url), { requestTimeoutMs: 15_000 });
+    const report = await scanFirstReachable(candidateTargets(record.url), { requestTimeoutMs: 15_000, reviewer });
     Object.assign(record, { status: "done", score: report.score.overall, grade: report.score.grade, report, updatedAt: new Date().toISOString() });
     servers.set(record.serverId, {
       serverId: record.serverId,
@@ -46,6 +64,7 @@ async function runScan(record: DevScan): Promise<void> {
       latestScanId: record.scanId,
       latestScore: report.score.overall,
       latestGrade: report.score.grade,
+      toolCount: report.server.toolCount,
       updatedAt: report.scannedAt,
     });
   } catch (error) {
@@ -93,6 +112,17 @@ async function route(req: IncomingMessage): Promise<{ status: number; body: unkn
     } catch {
       return { status: 502, body: { error: "Server search is unavailable right now. You can still paste a URL." } };
     }
+  }
+
+  if (req.method === "GET" && url.pathname === "/leaderboard") {
+    // Same response shape as AWS. Paging is offset-based here; the cursor is opaque to clients either way.
+    const limit = Number(url.searchParams.get("limit") ?? 50);
+    const offset = Number(url.searchParams.get("cursor") ?? 0);
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) return { status: 400, body: { error: "limit must be a whole number from 1 to 100." } };
+    if (!Number.isInteger(offset) || offset < 0) return { status: 400, body: { error: "Invalid cursor." } };
+    const ranked = [...servers.values()].sort((a, b) => b.latestScore - a.latestScore || b.serverId.localeCompare(a.serverId));
+    const page = ranked.slice(offset, offset + limit).map((s, i) => ({ ...s, rank: offset + i + 1 }));
+    return { status: 200, body: { servers: page, nextCursor: offset + limit < ranked.length ? String(offset + limit) : null } };
   }
 
   if (req.method === "GET" && url.pathname === "/rules") {

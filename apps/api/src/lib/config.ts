@@ -1,3 +1,5 @@
+import type { AiEffort } from "./ai-review.js";
+
 function required(name: string): string {
   const value = process.env[name];
   if (!value) throw new Error(`Missing required environment variable ${name}`);
@@ -24,4 +26,14 @@ export const config = {
   get scanDeadlineMs() { return positiveInt("SCAN_DEADLINE_MS", 60_000); },
   /** A queued or running scan older than this is treated as abandoned. */
   get staleScanSeconds() { return positiveInt("STALE_SCAN_SECONDS", 300); },
+  /** SSM SecureString parameter holding the Anthropic API key. Unset disables AI review. */
+  get anthropicKeyParameter() { return process.env.ANTHROPIC_API_KEY_PARAMETER || undefined; },
+  /** New AI reviews per UTC day; cached reviews do not count. Caps Claude API spend. */
+  get aiDailyLimit() { return positiveInt("AI_DAILY_LIMIT", 100); },
+  get aiTimeoutMs() { return positiveInt("AI_TIMEOUT_MS", 90_000); },
+  get aiEffort(): AiEffort {
+    const value = process.env.AI_EFFORT ?? "medium";
+    if (value !== "low" && value !== "medium" && value !== "high") throw new Error("AI_EFFORT must be low, medium or high");
+    return value;
+  },
 };

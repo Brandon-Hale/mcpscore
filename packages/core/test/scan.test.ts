@@ -70,6 +70,41 @@ describe("scanTransport", () => {
     });
     expect(report.findings).toEqual([expect.objectContaining({ ruleId: "boom", severity: "info" })]);
   });
+
+  it("attaches an AI review without changing the score", async () => {
+    const transport = await serveTools([tool({ name: "get_forecast" })]);
+    const report = await scanTransport(transport, "memory://ai", {
+      reviewer: async ({ snapshot, definitionsHash }) => {
+        expect(snapshot.tools.map((t) => t.name)).toEqual(["get_forecast"]);
+        expect(definitionsHash).toMatch(/^[0-9a-f]{64}$/);
+        return {
+          status: "completed",
+          model: "test-model",
+          summary: "Looks fine.",
+          reason: null,
+          findings: [{ ruleId: "ai/hidden-intent", category: "security", severity: "error", message: "Suspicious." }],
+        };
+      },
+    });
+    expect(() => reportSchema.parse(report)).not.toThrow();
+    expect(report.aiReview?.findings).toHaveLength(1);
+    expect(report.findings).toEqual([]);
+    expect(report.score.overall).toBe(100);
+  });
+
+  it("reports a failing reviewer as unavailable instead of failing the scan", async () => {
+    const transport = await serveTools([tool({ name: "a" })]);
+    const report = await scanTransport(transport, "memory://ai-down", {
+      reviewer: () => Promise.reject(new Error("network down")),
+    });
+    expect(report.aiReview).toMatchObject({ status: "unavailable", findings: [] });
+    expect(report.aiReview?.reason).toContain("network down");
+  });
+
+  it("omits the AI review when no reviewer is given", async () => {
+    const report = await scanTransport(await serveTools([tool({ name: "a" })]), "memory://plain");
+    expect(report).not.toHaveProperty("aiReview");
+  });
 });
 
 describe("hashDefinitions", () => {

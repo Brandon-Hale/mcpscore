@@ -12,9 +12,9 @@ describe("BackendStack", () => {
     prod = synth("prod");
   }, 120_000);
 
-  it("creates six Lambdas on the Node 26 ARM runtime", () => {
+  it("creates seven Lambdas on the Node 26 ARM runtime", () => {
     const functions = prod.findResources("AWS::Lambda::Function", { Properties: { Runtime: "nodejs26.x" } });
-    expect(Object.keys(functions)).toHaveLength(6);
+    expect(Object.keys(functions)).toHaveLength(7);
     for (const fn of Object.values(functions)) expect(fn.Properties.Architectures).toEqual(["arm64"]);
   });
 
@@ -33,6 +33,26 @@ describe("BackendStack", () => {
   it("restricts CORS to the configured origins", () => {
     prod.hasResourceProperties("AWS::ApiGatewayV2::Api", {
       CorsConfiguration: Match.objectLike({ AllowOrigins: ["https://example.vercel.app"] }),
+    });
+  });
+
+  it("serves the leaderboard", () => {
+    prod.hasResourceProperties("AWS::ApiGatewayV2::Route", { RouteKey: "GET /leaderboard" });
+  });
+
+  it("lets only the scan worker read the Anthropic key, from one parameter", () => {
+    const policies = prod.findResources("AWS::IAM::Policy");
+    const statements = Object.values(policies).flatMap((p) =>
+      (p.Properties.PolicyDocument.Statement as { Action: unknown; Resource: unknown }[]).map((st) => ({ policy: p, st })),
+    );
+    const ssm = statements.filter(({ st }) => JSON.stringify(st.Action).includes("ssm:"));
+    expect(ssm).toHaveLength(1);
+    expect(ssm[0]!.st.Action).toBe("ssm:GetParameter");
+    expect(JSON.stringify(ssm[0]!.st.Resource)).toContain("parameter/mcpscore/prod/anthropic-api-key");
+    expect(JSON.stringify(ssm[0]!.policy.Properties.Roles)).toContain("scanworker");
+    prod.hasResourceProperties("AWS::Lambda::Function", {
+      Timeout: 180,
+      Environment: { Variables: Match.objectLike({ ANTHROPIC_API_KEY_PARAMETER: "/mcpscore/prod/anthropic-api-key" }) },
     });
   });
 

@@ -9,9 +9,11 @@
     "dev": "tsx src/dev/server.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
     "@aws-sdk/client-dynamodb": "^3.1191.0",
     "@aws-sdk/client-s3": "^3.1191.0",
     "@aws-sdk/client-sqs": "^3.1191.0",
+    "@aws-sdk/client-ssm": "^3.1191.0",
     "@aws-sdk/lib-dynamodb": "^3.1191.0",
     "@mcpscore/core": "workspace:*",
     "undici": "^8.14.1",

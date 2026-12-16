@@ -1,13 +1,23 @@
 import type { SQSBatchResponse, SQSEvent, SQSRecord } from "aws-lambda";
 import { candidateTargets, scanFirstReachable, type Report } from "@mcpscore/core";
+import { createReviewer, ssmApiKeyLoader } from "../lib/ai.js";
 import { putReport, reportKeyFor, type ScanJob } from "../lib/aws.js";
 import { config } from "../lib/config.js";
-import { claimScan, completeScan, failScan, releaseScan, upsertServer } from "../lib/db.js";
+import { claimScan, completeScan, dynamoReviewStore, failScan, releaseScan, upsertServer } from "../lib/db.js";
 import { classifyScanError } from "../lib/scan-errors.js";
 import { safeFetch } from "../lib/ssrf.js";
 
-/** Longer than the worker Lambda's 90 s timeout, so a live worker is never displaced. */
-const WORKER_LEASE_MS = 120_000;
+/** Longer than the worker Lambda's 180 s timeout, so a live worker is never displaced. */
+const WORKER_LEASE_MS = 240_000;
+
+/** Created once per container, so the API key is fetched from SSM once. */
+const reviewer = createReviewer({
+  store: dynamoReviewStore,
+  loadApiKey: ssmApiKeyLoader(config.anthropicKeyParameter),
+  dailyLimit: config.aiDailyLimit,
+  timeoutMs: config.aiTimeoutMs,
+  effort: config.aiEffort,
+});
 
 /**
  * Processes scan jobs from SQS. Problems with the scanned server (unreachable, timeout,
@@ -40,6 +50,7 @@ async function processRecord(record: SQSRecord): Promise<void> {
       fetch: safeFetch,
       requestTimeoutMs: config.scanTimeoutMs,
       deadlineMs: config.scanDeadlineMs,
+      reviewer,
     });
   } catch (error) {
     const failure = classifyScanError(error);
@@ -59,6 +70,7 @@ async function processRecord(record: SQSRecord): Promise<void> {
       latestScanId: job.scanId,
       latestScore: report.score.overall,
       latestGrade: report.score.grade,
+      toolCount: report.server.toolCount,
       updatedAt: report.scannedAt,
     });
   } catch (error) {

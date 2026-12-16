@@ -49,9 +49,18 @@ Finished scans never change and may be cached.
   "score": { "overall": 87, "grade": "B", "categories": { "quality": 75, "security": 100, "performance": 100, "compliance": 95 } },
   "tools": [{ "name": "search", "title": null, "description": "…", "parameterCount": 2, "readOnly": true, "destructive": null }],
   "findings": [{ "ruleId": "quality/param-missing-description", "category": "quality", "severity": "warn", "message": "…", "target": "search" }],
-  "rulesRun": ["quality/tool-missing-description", "…"]
+  "rulesRun": ["quality/tool-missing-description", "…"],
+  "aiReview": {                         // optional; absent when no reviewer ran (e.g. the CLI)
+    "status": "completed",              // or "skipped" / "unavailable", with `reason` saying why
+    "model": "claude-opus-5-5",         // nullable; may name a fallback model
+    "summary": "…",                     // nullable
+    "reason": null,                     // nullable
+    "findings": [{ "ruleId": "ai/unclear-description", "category": "quality", "severity": "info", "message": "…", "target": "search" }]
+  }
 }
 ```
+
+`aiReview.findings` are advisory: they are listed separately and never change `score`.
 
 ## GET /search?q={query}
 
@@ -78,8 +87,25 @@ Only active, latest-version servers with at least one remote endpoint are return
 
 Latest result for a server; used for badges.
 
-`{ serverId, url, name, latestScanId, latestScore, latestGrade, updatedAt }`
+`{ serverId, url, name, latestScanId, latestScore, latestGrade, toolCount?, updatedAt }`
+
+`toolCount` is missing for servers last scanned before it was recorded.
+
+## GET /leaderboard?limit={1-100}&cursor={cursor}
+
+Servers that have completed at least one scan on this site, highest latest score first. Failed scans never add a server. Cached for 60 seconds.
+
+```jsonc
+{
+  "servers": [{ "rank": 1, "serverId": "…", "url": "…", "name": "weather", "latestScanId": "…", "latestScore": 100, "latestGrade": "A", "toolCount": 2, "updatedAt": "…" }],
+  "nextCursor": "…"   // pass as `cursor` for the next page; null on the last page
+}
+```
+
+`limit` defaults to 50. Cursors are opaque; a cursor this API did not issue returns 400.
 
 ## GET /rules
 
 `{ scoringVersion, rules: [{ id, title, category, severity, kind, description, rationale, remediation }] }`
+
+Includes the AI review's checks (`kind: "ai"`, ids starting `ai/`).

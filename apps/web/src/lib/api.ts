@@ -26,6 +26,14 @@ const toolSchema = z.object({
   destructive: z.boolean().nullable(),
 });
 
+const aiReviewSchema = z.object({
+  status: z.enum(["completed", "skipped", "unavailable"]),
+  model: z.string().nullable(),
+  summary: z.string().nullable(),
+  reason: z.string().nullable(),
+  findings: z.array(findingSchema),
+});
+
 const reportSchema = z.object({
   scoringVersion: z.string(),
   target: z.string(),
@@ -47,6 +55,7 @@ const reportSchema = z.object({
   }),
   tools: z.array(toolSchema),
   findings: z.array(findingSchema),
+  aiReview: aiReviewSchema.optional(),
 });
 
 const scanSchema = z.object({
@@ -77,7 +86,13 @@ const serverSchema = z.object({
   latestScanId: z.string(),
   latestScore: z.number(),
   latestGrade: grade,
+  toolCount: z.number().optional(),
   updatedAt: z.string(),
+});
+
+const leaderboardSchema = z.object({
+  servers: z.array(serverSchema.extend({ rank: z.number() })),
+  nextCursor: z.string().nullable(),
 });
 
 const ruleSchema = z.object({
@@ -113,6 +128,8 @@ export type ToolSummary = z.infer<typeof toolSchema>;
 export type ServerSummary = z.infer<typeof serverSchema>;
 export type RuleInfo = z.infer<typeof ruleSchema>;
 export type RegistryServer = z.infer<typeof registryServerSchema>;
+export type AiReview = z.infer<typeof aiReviewSchema>;
+export type LeaderboardEntry = z.infer<typeof leaderboardSchema>["servers"][number];
 
 export class ApiError extends Error {
   constructor(
@@ -159,6 +176,8 @@ export const api = {
   getServer: (serverId: string) =>
     orNull(request(`/servers/${encodeURIComponent(serverId)}`, serverSchema, { next: { revalidate: 300 } })),
   getRules: () => request("/rules", rulesResponseSchema, { next: { revalidate: 3600 } }),
+  getLeaderboard: (cursor?: string) =>
+    request(`/leaderboard?limit=50${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, leaderboardSchema, { next: { revalidate: 60 } }),
   search: (query: string, signal?: AbortSignal) => request(`/search?q=${encodeURIComponent(query)}`, searchResponseSchema, { signal }),
 };
 

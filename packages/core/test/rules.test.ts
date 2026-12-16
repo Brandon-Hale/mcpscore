@@ -15,7 +15,7 @@ import {
   toolListSize,
   toolNameFormat,
 } from "../src/rules/index.js";
-import { defaultRules, ruleCatalogue } from "../src/rules/index.js";
+import { aiRules, defaultRules, ruleCatalogue } from "../src/rules/index.js";
 import type { Rule, ServerSnapshot } from "../src/types.js";
 import { snapshot, tool } from "./helpers.js";
 
@@ -161,7 +161,8 @@ describe("performance rules", () => {
 describe("rule catalogue", () => {
   it("documents every rule with unique ids", () => {
     const catalogue = ruleCatalogue();
-    expect(catalogue).toHaveLength(defaultRules.length);
+    expect(catalogue).toHaveLength(defaultRules.length + aiRules.length);
+    expect(catalogue.filter((r) => r.kind === "ai").map((r) => r.id)).toEqual(aiRules.map((r) => r.id));
     expect(new Set(catalogue.map((r) => r.id)).size).toBe(catalogue.length);
     for (const rule of catalogue) {
       expect(rule.title, rule.id).not.toBe("");

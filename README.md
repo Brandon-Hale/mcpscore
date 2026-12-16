@@ -17,7 +17,7 @@ my-server 1.2.0
   warn   Tool "get-resource-reference" has undocumented parameters: resourceType.
 ```
 
-> **Status:** early development. The scanner, API and website work locally; production deployment is next.
+> **Status:** early development, live at [mcpscore.vercel.app](https://mcpscore.vercel.app).
 >
 > This repository is public so the code can be viewed. It is **not open source**: the service is only available through the official website. See [LICENSE](LICENSE).
 
@@ -27,6 +27,9 @@ my-server 1.2.0
 - **Quality**: missing or vague descriptions, undocumented parameters, missing annotations
 - **Compliance**: valid JSON Schemas, tool naming, duplicate names, protocol version, working resource and prompt lists
 - **Performance**: context-window cost of the tool list, tool count, handshake latency
+- **AI review** (advisory, does not change the score): Claude looks for paraphrased hidden instructions, misleading descriptions, and unclear or overlapping tools
+
+Every server scanned on the site appears on the [leaderboard](https://mcpscore.vercel.app/leaderboard), ranked by its latest score.
 
 Full list: [docs/rules.md](docs/rules.md). The scanner only reads metadata. It never calls your tools.
 
@@ -39,7 +42,7 @@ apps/web        Website (Next.js, MUI), deployed to Vercel
 apps/api        AWS Lambda handlers, plus a local mock API for development
 packages/core   Scanner engine (rules, scoring, report schema)
 packages/cli    Internal CLI used for development and testing
-infra           AWS CDK stack (API Gateway, Lambda, SQS, DynamoDB, S3)
+infra           AWS CDK stack (API Gateway, Lambda, SQS, DynamoDB, S3, SSM)
 docs            Architecture, API contract and rule reference
 ```
 
@@ -67,7 +70,7 @@ pnpm dev:api
 cp apps/web/.env.example apps/web/.env.local && pnpm dev:web
 ```
 
-Then open http://localhost:3000. The mock API also serves three demo MCP servers (good, sloppy and malicious) at http://localhost:4100.
+Then open http://localhost:3000. The mock API also serves three demo MCP servers (good, sloppy and malicious) at http://localhost:4100. To include the AI review locally, set `ANTHROPIC_API_KEY` before `pnpm dev:api`.
 
 Synthesise the AWS infrastructure without deploying:
 

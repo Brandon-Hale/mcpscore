@@ -43,6 +43,22 @@ export function summariseTool(tool: {
   };
 }
 
+/**
+ * Optional AI review of the server's definitions. Advisory only: its findings are shown
+ * separately and never change the score, so scores stay reproducible without an AI.
+ */
+export const aiReviewSchema = z.object({
+  status: z.enum(["completed", "skipped", "unavailable"]),
+  /** Model that produced the review (may be a fallback model). */
+  model: z.string().nullable(),
+  summary: z.string().nullable(),
+  /** Why the review was skipped or unavailable. */
+  reason: z.string().nullable(),
+  findings: z.array(findingSchema),
+});
+
+export type AiReview = z.infer<typeof aiReviewSchema>;
+
 /** Public, versioned report format shared by the CLI, API and web app. */
 export const reportSchema = z.object({
   schemaVersion: z.literal(REPORT_SCHEMA_VERSION),
@@ -69,6 +85,7 @@ export const reportSchema = z.object({
   tools: z.array(toolSummarySchema),
   findings: z.array(findingSchema),
   rulesRun: z.array(z.string()),
+  aiReview: aiReviewSchema.optional(),
 });
 
 export type Report = z.infer<typeof reportSchema>;

@@ -7,6 +7,7 @@ import Typography from "@mui/material/Typography";
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { AiReviewSection } from "@/components/AiReviewSection";
 import { BadgeSnippet } from "@/components/BadgeSnippet";
 import { CategoryBars } from "@/components/CategoryBars";
 import { CopyButton } from "@/components/CopyButton";
@@ -88,6 +89,12 @@ export default async function ReportPage({ params }: Props) {
       <Section title="Issues" subtitle="Ordered by severity. Expand an issue to see why it matters and how to fix it.">
         <FindingsPanel findings={report.findings} rules={rules} />
       </Section>
+
+      {report.aiReview && (
+        <Section title="AI review" subtitle="Claude reads the definitions for problems that pattern checks miss: paraphrased hidden instructions, misleading descriptions, unclear and overlapping tools.">
+          <AiReviewSection review={report.aiReview} rules={rules} />
+        </Section>
+      )}
 
       <Section title="Tools" subtitle="Everything this server exposes to AI agents.">
         <ToolsTable tools={report.tools} findings={report.findings} />

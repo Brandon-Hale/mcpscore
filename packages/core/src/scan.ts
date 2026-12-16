@@ -2,13 +2,18 @@ import { createHash } from "node:crypto";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { createTransport, describeTarget, type ScanTarget, type TransportOptions } from "./connect.js";
 import { discover, type DiscoverOptions } from "./discover.js";
-import { REPORT_SCHEMA_VERSION, summariseTool, type Report } from "./report.js";
+import { REPORT_SCHEMA_VERSION, summariseTool, type AiReview, type Report } from "./report.js";
 import { defaultRules } from "./rules/index.js";
 import { SCORING_VERSION, score } from "./score.js";
 import type { Finding, Rule, ServerSnapshot } from "./types.js";
 
+/** Reviews a server's definitions, e.g. with an LLM. Runs after discovery, outside the scan deadline. */
+export type Reviewer = (input: { snapshot: ServerSnapshot; definitionsHash: string }) => Promise<AiReview>;
+
 export interface ScanOptions extends TransportOptions, DiscoverOptions {
   rules?: readonly Rule[];
+  /** Optional AI review. Its findings are reported separately and do not affect the score. */
+  reviewer?: Reviewer;
   /** Recorded in the report; set automatically by `scan`. */
   transportKind?: Report["transport"];
 }
@@ -56,6 +61,9 @@ export async function scanTransport(transport: Transport, targetLabel: string, o
   const snapshot = await discover(transport, options);
   const rules = options.rules ?? defaultRules;
   const findings = await evaluate(snapshot, rules);
+  const durationMs = Date.now() - startedAt.getTime();
+  const definitionsHash = hashDefinitions(snapshot);
+  const aiReview = options.reviewer ? await runReviewer(options.reviewer, snapshot, definitionsHash) : undefined;
 
   return {
     schemaVersion: REPORT_SCHEMA_VERSION,
@@ -63,7 +71,7 @@ export async function scanTransport(transport: Transport, targetLabel: string, o
     target: targetLabel,
     transport: options.transportKind ?? "streamable-http",
     scannedAt: startedAt.toISOString(),
-    durationMs: Date.now() - startedAt.getTime(),
+    durationMs,
     server: {
       name: snapshot.serverInfo?.name ?? null,
       version: snapshot.serverInfo?.version ?? null,
@@ -72,12 +80,23 @@ export async function scanTransport(transport: Transport, targetLabel: string, o
       resourceCount: snapshot.resources.length,
       promptCount: snapshot.prompts.length,
     },
-    definitionsHash: hashDefinitions(snapshot),
+    definitionsHash,
     score: score(findings),
     tools: snapshot.tools.map(summariseTool),
     findings,
     rulesRun: rules.map((rule) => rule.id),
+    ...(aiReview ? { aiReview } : {}),
   };
+}
+
+/** A failing reviewer never fails the scan. */
+async function runReviewer(reviewer: Reviewer, snapshot: ServerSnapshot, definitionsHash: string): Promise<AiReview> {
+  try {
+    return await reviewer({ snapshot, definitionsHash });
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    return { status: "unavailable", model: null, summary: null, reason: `AI review failed: ${reason}`, findings: [] };
+  }
 }
 
 /** Runs rules against a snapshot. A failing rule becomes an info finding instead of failing the scan. */

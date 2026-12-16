@@ -9,6 +9,9 @@ export function SiteHeader() {
       <Container maxWidth="lg" sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 64 }}>
         <Logo />
         <Box component="nav" aria-label="Main" sx={{ display: "flex", gap: 0.5 }}>
+          <LinkButton href="/leaderboard" color="inherit">
+            Leaderboard
+          </LinkButton>
           <LinkButton href="/rules" color="inherit">
             Rules
           </LinkButton>

@@ -1,11 +1,12 @@
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
+import { Arn, CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-cdk-lib";
 import { CorsHttpMethod, HttpApi, HttpMethod, type CfnStage } from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
 import { CfnBudget } from "aws-cdk-lib/aws-budgets";
 import { CfnAlarm } from "aws-cdk-lib/aws-cloudwatch";
 import { AttributeType, Billing, TableV2 } from "aws-cdk-lib/aws-dynamodb";
+import { PolicyStatement } from "aws-cdk-lib/aws-iam";
 import { Architecture, LoggingFormat, Runtime } from "aws-cdk-lib/aws-lambda";
 import { SqsEventSource } from "aws-cdk-lib/aws-lambda-event-sources";
 import { NodejsFunction, OutputFormat, type NodejsFunctionProps } from "aws-cdk-lib/aws-lambda-nodejs";
@@ -27,7 +28,8 @@ export interface BackendStackProps extends StackProps {
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const handlerPath = (name: string) => path.join(repoRoot, "apps/api/src/handlers", `${name}.ts`);
 
-const SCAN_WORKER_TIMEOUT = Duration.seconds(90);
+/** Scan (up to 60 s) plus AI review (up to 90 s), with headroom for storage writes. */
+const SCAN_WORKER_TIMEOUT = Duration.seconds(180);
 
 export class BackendStack extends Stack {
   constructor(scope: Construct, id: string, props: BackendStackProps) {
@@ -109,10 +111,20 @@ export class BackendStack extends Stack {
     const getServer = fn("get-server");
     const getRules = fn("get-rules");
     const search = fn("search");
+    const leaderboard = fn("leaderboard");
+
+    // Created by hand, never by CDK, so the key is not in templates or source control:
+    //   aws ssm put-parameter --name /mcpscore/<stage>/anthropic-api-key --type SecureString --value <key>
+    // Without it, scans still run and reports say the AI review is not configured.
+    const anthropicKeyParameter = `/mcpscore/${props.stage}/anthropic-api-key`;
     const scanWorker = fn("scan-worker", {
       memorySize: 512,
       timeout: SCAN_WORKER_TIMEOUT,
-      environment: { BUCKET_NAME: reports.bucketName },
+      environment: {
+        BUCKET_NAME: reports.bucketName,
+        ANTHROPIC_API_KEY_PARAMETER: anthropicKeyParameter,
+        AI_DAILY_LIMIT: isProd ? "100" : "20",
+      },
     });
 
     // Least-privilege grants.
@@ -121,8 +133,17 @@ export class BackendStack extends Stack {
     table.grantReadData(getScan);
     reports.grantRead(getScan);
     table.grantReadData(getServer);
+    table.grantReadData(leaderboard);
     table.grantReadWriteData(scanWorker);
     reports.grantPut(scanWorker);
+    // Read-only access to this one parameter. It uses the AWS-managed SSM key, whose key
+    // policy already allows decryption through SSM, so no KMS grant is needed.
+    scanWorker.addToRolePolicy(
+      new PolicyStatement({
+        actions: ["ssm:GetParameter"],
+        resources: [Arn.format({ service: "ssm", resource: "parameter", resourceName: anthropicKeyParameter.slice(1) }, this)],
+      }),
+    );
 
     scanWorker.addEventSource(
       new SqsEventSource(scanQueue, {
@@ -150,6 +171,7 @@ export class BackendStack extends Stack {
     api.addRoutes({ path: "/servers/{serverId}", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("GetServer", getServer) });
     api.addRoutes({ path: "/rules", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("GetRules", getRules) });
     api.addRoutes({ path: "/search", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("Search", search) });
+    api.addRoutes({ path: "/leaderboard", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("Leaderboard", leaderboard) });
 
     // ---- Operations ----
     new CfnAlarm(this, "DLQNotEmpty", {

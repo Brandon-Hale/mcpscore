@@ -19,7 +19,15 @@ type Filter = "all" | Severity;
 
 const FILTER_LABELS: Record<Severity, string> = { error: "Errors", warn: "Warnings", info: "Info" };
 
-export function FindingsPanel({ findings, rules }: { findings: Finding[]; rules: Record<string, RuleInfo> }) {
+export function FindingsPanel({
+  findings,
+  rules,
+  emptyMessage = "No issues found. This server passes every check.",
+}: {
+  findings: Finding[];
+  rules: Record<string, RuleInfo>;
+  emptyMessage?: string;
+}) {
   const [filter, setFilter] = useState<Filter>("all");
   const sorted = useMemo(() => [...findings].sort((a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]), [findings]);
   const counts = useMemo(() => {
@@ -33,7 +41,7 @@ export function FindingsPanel({ findings, rules }: { findings: Finding[]; rules:
     return (
       <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, p: 3, border: 1, borderColor: "divider", borderRadius: 2, bgcolor: "background.paper" }}>
         <CheckCircleOutlined color="success" />
-        <Typography>No issues found. This server passes every check.</Typography>
+        <Typography>{emptyMessage}</Typography>
       </Box>
     );
   }
