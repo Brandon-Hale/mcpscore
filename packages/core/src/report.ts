@@ -12,6 +12,37 @@ export const findingSchema = z.object({
   target: z.string().optional(),
 });
 
+const MAX_DESCRIPTION_LENGTH = 2_000;
+
+export const toolSummarySchema = z.object({
+  name: z.string(),
+  title: z.string().nullable(),
+  description: z.string().nullable(),
+  parameterCount: z.number().int().nonnegative(),
+  readOnly: z.boolean().nullable(),
+  destructive: z.boolean().nullable(),
+});
+
+export type ToolSummary = z.infer<typeof toolSummarySchema>;
+
+export function summariseTool(tool: {
+  name: string;
+  title?: string;
+  description?: string;
+  inputSchema: unknown;
+  annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; title?: string };
+}): ToolSummary {
+  const properties = (tool.inputSchema as { properties?: unknown } | null)?.properties;
+  return {
+    name: tool.name,
+    title: tool.title ?? tool.annotations?.title ?? null,
+    description: tool.description ? tool.description.slice(0, MAX_DESCRIPTION_LENGTH) : null,
+    parameterCount: typeof properties === "object" && properties !== null ? Object.keys(properties).length : 0,
+    readOnly: tool.annotations?.readOnlyHint ?? null,
+    destructive: tool.annotations?.destructiveHint ?? null,
+  };
+}
+
 /** Public, versioned report format shared by the CLI, API and web app. */
 export const reportSchema = z.object({
   schemaVersion: z.literal(REPORT_SCHEMA_VERSION),
@@ -34,6 +65,7 @@ export const reportSchema = z.object({
     grade: z.enum(["A", "B", "C", "D", "F"]),
     categories: z.record(category, z.number().int().min(0).max(100)),
   }),
+  tools: z.array(toolSummarySchema),
   findings: z.array(findingSchema),
   rulesRun: z.array(z.string()),
 });

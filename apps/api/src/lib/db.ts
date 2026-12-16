@@ -2,6 +2,7 @@ import { ConditionalCheckFailedException, DynamoDBClient } from "@aws-sdk/client
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { Grade } from "@mcpscore/core";
 import { config } from "./config.js";
+import type { ScanError, ScanErrorCode } from "./scan-errors.js";
 
 /**
  * Single-table layout:
@@ -24,6 +25,7 @@ export interface ScanRecord {
   grade?: Grade;
   reportKey?: string;
   error?: string;
+  errorCode?: ScanErrorCode;
 }
 
 export interface ServerRecord {
@@ -125,14 +127,14 @@ export async function completeScan(scanId: string, result: { score: number; grad
   );
 }
 
-export async function failScan(scanId: string, message: string): Promise<void> {
+export async function failScan(scanId: string, failure: ScanError): Promise<void> {
   await doc.send(
     new UpdateCommand({
       TableName: config.tableName,
       Key: scanKey(scanId),
-      UpdateExpression: "SET #status = :failed, #error = :message, updatedAt = :now",
+      UpdateExpression: "SET #status = :failed, #error = :message, errorCode = :code, updatedAt = :now",
       ExpressionAttributeNames: { "#status": "status", "#error": "error" },
-      ExpressionAttributeValues: { ":failed": "failed", ":message": message.slice(0, 500), ":now": new Date().toISOString() },
+      ExpressionAttributeValues: { ":failed": "failed", ":message": failure.message, ":code": failure.code, ":now": new Date().toISOString() },
     }),
   );
 }

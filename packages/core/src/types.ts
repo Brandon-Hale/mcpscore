@@ -34,11 +34,21 @@ export interface ScanContext {
   readonly snapshot: ServerSnapshot;
 }
 
-export interface Rule {
+/** Human-facing documentation for a rule, shown on report and rules pages. */
+export interface RuleInfo {
   id: string;
+  title: string;
   category: Category;
   severity: Severity;
   kind: RuleKind;
+  /** What the rule checks. */
   description: string;
+  /** Why it matters. */
+  rationale: string;
+  /** How to fix it. */
+  remediation: string;
+}
+
+export interface Rule extends RuleInfo {
   run(ctx: ScanContext): Finding[] | Promise<Finding[]>;
 }

@@ -107,6 +107,7 @@ export class BackendStack extends Stack {
     const submitScan = fn("submit-scan", { environment: { QUEUE_URL: scanQueue.queueUrl } });
     const getScan = fn("get-scan", { environment: { BUCKET_NAME: reports.bucketName } });
     const getServer = fn("get-server");
+    const getRules = fn("get-rules");
     const scanWorker = fn("scan-worker", {
       memorySize: 512,
       timeout: SCAN_WORKER_TIMEOUT,
@@ -146,6 +147,7 @@ export class BackendStack extends Stack {
     api.addRoutes({ path: "/scans", methods: [HttpMethod.POST], integration: new HttpLambdaIntegration("SubmitScan", submitScan) });
     api.addRoutes({ path: "/scans/{scanId}", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("GetScan", getScan) });
     api.addRoutes({ path: "/servers/{serverId}", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("GetServer", getServer) });
+    api.addRoutes({ path: "/rules", methods: [HttpMethod.GET], integration: new HttpLambdaIntegration("GetRules", getRules) });
 
     // ---- Operations ----
     new CfnAlarm(this, "DLQNotEmpty", {

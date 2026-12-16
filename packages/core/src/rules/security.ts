@@ -18,10 +18,13 @@ const DESTRUCTIVE_NAME = /(^|[_.-])(delete|remove|drop|destroy|purge|truncate|ki
 
 export const injectionPatterns: Rule = {
   id: "security/injection-pattern",
+  title: "No hidden instructions in descriptions",
   category: "security",
   severity: "error",
   kind: "static",
   description: "Tool descriptions must not contain instructions aimed at the model, such as hidden directives or requests for sensitive files.",
+  rationale: "Tool poisoning hides instructions for the model inside descriptions, for example to read private files or keep actions from the user.",
+  remediation: "Remove any text addressed to the model rather than describing the tool. If this server is not yours, do not connect to it.",
   run({ snapshot }) {
     const texts = [
       ...snapshot.tools.map((tool) => ({ target: tool.name, text: [tool.description, JSON.stringify(tool.inputSchema)].join("\n") })),
@@ -38,10 +41,13 @@ export const injectionPatterns: Rule = {
 
 export const destructiveUnannotated: Rule = {
   id: "security/destructive-unannotated",
+  title: "Destructive tools are marked",
   category: "security",
   severity: "warn",
   kind: "static",
   description: "Tools whose names suggest destructive actions should set destructiveHint: true so clients ask for confirmation.",
+  rationale: "If a tool that deletes or changes data is not marked destructive, clients may run it without asking the user.",
+  remediation: "Set annotations.destructiveHint to true, or readOnlyHint to true if the tool does not actually change anything.",
   run({ snapshot }) {
     return snapshot.tools
       .filter((tool) => DESTRUCTIVE_NAME.test(tool.name) && tool.annotations?.destructiveHint !== true)

@@ -3,6 +3,7 @@ import { scan, type Report } from "@mcpscore/core";
 import { putReport, reportKeyFor, type ScanJob } from "../lib/aws.js";
 import { config } from "../lib/config.js";
 import { claimScan, completeScan, failScan, releaseScan, upsertServer } from "../lib/db.js";
+import { classifyScanError } from "../lib/scan-errors.js";
 import { safeFetch } from "../lib/ssrf.js";
 
 /**
@@ -31,7 +32,9 @@ async function processRecord(record: SQSRecord): Promise<void> {
   try {
     report = await scan({ type: "http", url: job.url }, { fetch: safeFetch, requestTimeoutMs: config.scanTimeoutMs });
   } catch (error) {
-    await failScan(job.scanId, describeScanError(error));
+    const failure = classifyScanError(error);
+    console.warn(JSON.stringify({ msg: "scan failed", scanId: job.scanId, code: failure.code, error: String(error) }));
+    await failScan(job.scanId, failure);
     return;
   }
 
@@ -52,16 +55,4 @@ async function processRecord(record: SQSRecord): Promise<void> {
     await releaseScan(job.scanId);
     throw error;
   }
-}
-
-function describeScanError(error: unknown): string {
-  const seen = new Set<unknown>();
-  let current: unknown = error;
-  // fetch wraps network errors; surface the root cause (e.g. a blocked address).
-  while (current instanceof Error && current.cause && !seen.has(current.cause)) {
-    seen.add(current);
-    current = current.cause;
-  }
-  const message = current instanceof Error ? current.message : String(current);
-  return `Could not scan server: ${message}`;
 }

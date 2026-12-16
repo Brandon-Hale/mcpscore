@@ -14,6 +14,7 @@ import {
   toolListSize,
   toolNameFormat,
 } from "../src/rules/index.js";
+import { defaultRules, ruleCatalogue } from "../src/rules/index.js";
 import type { Rule, ServerSnapshot } from "../src/types.js";
 import { snapshot, tool } from "./helpers.js";
 
@@ -131,5 +132,19 @@ describe("performance rules", () => {
     expect(await run(slowHandshake, snapshot({ timings: { connectMs: 100, listToolsMs: null } }))).toHaveLength(0);
     expect((await run(slowHandshake, snapshot({ timings: { connectMs: 3000, listToolsMs: null } })))[0]?.severity).toBe("warn");
     expect((await run(slowHandshake, snapshot({ timings: { connectMs: 6000, listToolsMs: null } })))[0]?.severity).toBe("error");
+  });
+});
+
+describe("rule catalogue", () => {
+  it("documents every rule with unique ids", () => {
+    const catalogue = ruleCatalogue();
+    expect(catalogue).toHaveLength(defaultRules.length);
+    expect(new Set(catalogue.map((r) => r.id)).size).toBe(catalogue.length);
+    for (const rule of catalogue) {
+      expect(rule.title, rule.id).not.toBe("");
+      expect(rule.rationale, rule.id).not.toBe("");
+      expect(rule.remediation, rule.id).not.toBe("");
+      expect(rule).not.toHaveProperty("run");
+    }
   });
 });

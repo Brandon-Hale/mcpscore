@@ -5,10 +5,13 @@ const MIN_DESCRIPTION_LENGTH = 20;
 
 export const missingDescription: Rule = {
   id: "quality/tool-missing-description",
+  title: "Tool has a description",
   category: "quality",
   severity: "error",
   kind: "static",
   description: "Every tool needs a description so models know when to use it.",
+  rationale: "Models choose tools by reading their descriptions. A tool without one is either ignored or used at the wrong time.",
+  remediation: "Add a description that says what the tool does, when to use it and what it returns.",
   run({ snapshot }) {
     return snapshot.tools
       .filter((tool) => !tool.description?.trim())
@@ -18,10 +21,13 @@ export const missingDescription: Rule = {
 
 export const shortDescription: Rule = {
   id: "quality/tool-short-description",
+  title: "Tool description is detailed enough",
   category: "quality",
   severity: "warn",
   kind: "static",
   description: `Tool descriptions under ${MIN_DESCRIPTION_LENGTH} characters rarely explain when and how to use the tool.`,
+  rationale: "Very short descriptions rarely explain when a tool should be used, so models guess.",
+  remediation: "Expand the description to cover purpose, when to use it, and notable limits or side effects.",
   run({ snapshot }) {
     return snapshot.tools
       .filter((tool) => {
@@ -38,10 +44,13 @@ export const shortDescription: Rule = {
 
 export const paramMissingDescription: Rule = {
   id: "quality/param-missing-description",
+  title: "Parameters are documented",
   category: "quality",
   severity: "warn",
   kind: "static",
   description: "Input parameters need descriptions so models can fill them in correctly.",
+  rationale: "Without parameter descriptions, models guess formats and meanings, which causes failed or wrong calls.",
+  remediation: "Add a \"description\" to each property in the tool's inputSchema, including format and examples where useful.",
   run({ snapshot }) {
     return snapshot.tools.flatMap((tool) => {
       const undocumented = Object.entries(schemaProperties(tool.inputSchema))
@@ -59,10 +68,13 @@ export const paramMissingDescription: Rule = {
 
 export const missingAnnotations: Rule = {
   id: "quality/tool-missing-annotations",
+  title: "Tool declares safety annotations",
   category: "quality",
   severity: "info",
   kind: "static",
   description: "Tool annotations (readOnlyHint, destructiveHint) help clients decide when to ask the user for confirmation.",
+  rationale: "Clients use readOnlyHint and destructiveHint to decide when to ask the user before running a tool.",
+  remediation: "Set annotations.readOnlyHint to true for tools that only read data, or destructiveHint for tools that change or delete it.",
   run({ snapshot }) {
     return snapshot.tools
       .filter((tool) => tool.annotations?.readOnlyHint === undefined && tool.annotations?.destructiveHint === undefined)

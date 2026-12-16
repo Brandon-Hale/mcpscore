@@ -18,6 +18,9 @@ describe("scanTransport", () => {
     expect(report.server.protocolVersion).not.toBeNull();
     expect(report.findings).toEqual([]);
     expect(report.score.overall).toBe(100);
+    expect(report.tools).toEqual([
+      { name: "get_forecast", title: null, description: expect.any(String), parameterCount: 1, readOnly: true, destructive: null },
+    ]);
   });
 
   it("finds problems in a poisoned server", async () => {
@@ -37,7 +40,21 @@ describe("scanTransport", () => {
   it("turns a crashing rule into a finding instead of failing", async () => {
     const transport = await serveTools([tool({ name: "a" })]);
     const report = await scanTransport(transport, "memory://x", {
-      rules: [{ id: "boom", category: "quality", severity: "error", kind: "static", description: "", run: () => { throw new Error("kaboom"); } }],
+      rules: [
+        {
+          id: "boom",
+          title: "Boom",
+          category: "quality",
+          severity: "error",
+          kind: "static",
+          description: "",
+          rationale: "",
+          remediation: "",
+          run: () => {
+            throw new Error("kaboom");
+          },
+        },
+      ],
     });
     expect(report.findings).toEqual([expect.objectContaining({ ruleId: "boom", severity: "info" })]);
   });

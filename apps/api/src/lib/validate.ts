@@ -13,14 +13,15 @@ export class ValidationError extends Error {}
  * Normalises a submitted server URL so equivalent URLs map to the same server.
  * Only https is accepted: the hosted scanner should not be usable to probe plain-HTTP services.
  */
-export function normaliseServerUrl(raw: string): string {
+export function normaliseServerUrl(raw: string, options: { allowHttp?: boolean } = {}): string {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
     throw new ValidationError("Not a valid URL.");
   }
-  if (url.protocol !== "https:") throw new ValidationError("Only https:// URLs can be scanned.");
+  const allowed = options.allowHttp ? ["https:", "http:"] : ["https:"];
+  if (!allowed.includes(url.protocol)) throw new ValidationError("Only https:// URLs can be scanned.");
   if (url.username || url.password) throw new ValidationError("URLs must not contain credentials.");
   url.hash = "";
   url.hostname = url.hostname.toLowerCase();

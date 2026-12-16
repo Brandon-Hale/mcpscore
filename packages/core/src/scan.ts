@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js";
 import { createTransport, describeTarget, type ScanTarget, type TransportOptions } from "./connect.js";
 import { discover, type DiscoverOptions } from "./discover.js";
-import { REPORT_SCHEMA_VERSION, type Report } from "./report.js";
+import { REPORT_SCHEMA_VERSION, summariseTool, type Report } from "./report.js";
 import { defaultRules } from "./rules/index.js";
 import { SCORING_VERSION, score } from "./score.js";
 import type { Finding, Rule, ServerSnapshot } from "./types.js";
@@ -39,6 +39,7 @@ export async function scanTransport(transport: Transport, targetLabel: string, o
     },
     definitionsHash: hashDefinitions(snapshot),
     score: score(findings),
+    tools: snapshot.tools.map(summariseTool),
     findings,
     rulesRun: rules.map((rule) => rule.id),
   };

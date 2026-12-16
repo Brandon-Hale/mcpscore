@@ -12,9 +12,9 @@ describe("BackendStack", () => {
     prod = synth("prod");
   }, 120_000);
 
-  it("creates four Lambdas on the Node 26 ARM runtime", () => {
+  it("creates five Lambdas on the Node 26 ARM runtime", () => {
     const functions = prod.findResources("AWS::Lambda::Function", { Properties: { Runtime: "nodejs26.x" } });
-    expect(Object.keys(functions)).toHaveLength(4);
+    expect(Object.keys(functions)).toHaveLength(5);
     for (const fn of Object.values(functions)) expect(fn.Properties.Architectures).toEqual(["arm64"]);
   });
 

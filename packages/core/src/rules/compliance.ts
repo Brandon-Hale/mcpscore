@@ -12,10 +12,13 @@ const TOOL_NAME_PATTERN = /^[A-Za-z0-9_.-]{1,128}$/;
 
 export const invalidInputSchema: Rule = {
   id: "compliance/invalid-input-schema",
+  title: "Input schema is valid",
   category: "compliance",
   severity: "error",
   kind: "static",
   description: "A tool's inputSchema must be a valid JSON Schema of type object.",
+  rationale: "An invalid inputSchema can make clients reject the tool or send arguments the server cannot handle.",
+  remediation: "Make inputSchema a valid JSON Schema object with \"type\": \"object\" and a \"properties\" map.",
   run({ snapshot }) {
     const ajv = addFormats(new Ajv({ strict: false, validateSchema: true, logger: false }));
     return snapshot.tools.flatMap((tool) => {
@@ -35,10 +38,13 @@ export const invalidInputSchema: Rule = {
 
 export const toolNameFormat: Rule = {
   id: "compliance/tool-name-format",
+  title: "Tool name follows the spec",
   category: "compliance",
   severity: "warn",
   kind: "static",
   description: "Tool names should be 1-128 characters using only letters, digits, underscore, hyphen and dot.",
+  rationale: "Names outside the recommended format may be rejected or mangled by some clients.",
+  remediation: "Use 1 to 128 characters from A-Z, a-z, 0-9, underscore, hyphen and dot.",
   run({ snapshot }) {
     return snapshot.tools
       .filter((tool) => !TOOL_NAME_PATTERN.test(tool.name))
@@ -48,10 +54,13 @@ export const toolNameFormat: Rule = {
 
 export const duplicateToolNames: Rule = {
   id: "compliance/duplicate-tool-names",
+  title: "Tool names are unique",
   category: "compliance",
   severity: "error",
   kind: "static",
   description: "Tool names must be unique within a server.",
+  rationale: "Clients identify tools by name, so duplicates mean one tool hides another.",
+  remediation: "Give every tool a distinct name.",
   run({ snapshot }) {
     const counts = new Map<string, number>();
     for (const tool of snapshot.tools) counts.set(tool.name, (counts.get(tool.name) ?? 0) + 1);
@@ -63,10 +72,13 @@ export const duplicateToolNames: Rule = {
 
 export const outdatedProtocolVersion: Rule = {
   id: "compliance/outdated-protocol-version",
+  title: "Uses the latest protocol version",
   category: "compliance",
   severity: "info",
   kind: "dynamic",
   description: `Servers should support the latest MCP protocol version (${LATEST_PROTOCOL_VERSION}).`,
+  rationale: "Older protocol versions miss newer features and safety improvements.",
+  remediation: "Upgrade to a current MCP SDK release, which negotiates the latest protocol version.",
   run({ snapshot }) {
     const version = snapshot.protocolVersion;
     if (version === null || version === LATEST_PROTOCOL_VERSION) return [];
