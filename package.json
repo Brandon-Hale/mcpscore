@@ -8,10 +8,12 @@
     "node": ">=24"
   },
   "scripts": {
-    "build": "pnpm -r build",
+    "build": "pnpm -r --filter=!@mcpscore/web build",
     "test": "vitest run",
     "typecheck": "pnpm -r typecheck",
-    "synth": "pnpm --filter infra synth"
+    "synth": "pnpm --filter infra synth",
+    "dev:api": "pnpm --filter @mcpscore/api dev",
+    "dev:web": "pnpm --filter @mcpscore/web dev"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

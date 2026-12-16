@@ -17,7 +17,7 @@ my-server 1.2.0
   warn   Tool "get-resource-reference" has undocumented parameters: resourceType.
 ```
 
-> **Status:** early development. The scanner works; the hosted website is in progress.
+> **Status:** early development. The scanner, API and website work locally; production deployment is next.
 >
 > This repository is public so the code can be viewed. It is **not open source**: the service is only available through the official website. See [LICENSE](LICENSE).
 
@@ -33,12 +33,15 @@ Full list: [docs/rules.md](docs/rules.md). The scanner only reads metadata. It n
 ## Project structure
 
 ```
+apps/web        Website (Next.js, MUI), deployed to Vercel
+apps/api        AWS Lambda handlers, plus a local mock API for development
 packages/core   Scanner engine (rules, scoring, report schema)
 packages/cli    Internal CLI used for development and testing
-apps/api        AWS Lambda handlers for the hosted scanner
 infra           AWS CDK stack (API Gateway, Lambda, SQS, DynamoDB, S3)
-docs            Architecture and rule reference
+docs            Architecture, API contract and rule reference
 ```
+
+The website and backend are independent: they share no code and talk only over the HTTP API in [docs/api.md](docs/api.md).
 
 See [docs/architecture.md](docs/architecture.md) for the full design, including the security model.
 
@@ -51,6 +54,18 @@ pnpm install
 pnpm build
 pnpm test
 ```
+
+Run the website locally against the mock API (no AWS needed), in two terminals:
+
+```bash
+pnpm dev:api
+```
+
+```bash
+cp apps/web/.env.example apps/web/.env.local && pnpm dev:web
+```
+
+Then open http://localhost:3000. The mock API also serves three demo MCP servers (good, sloppy and malicious) at http://localhost:4100.
 
 Synthesise the AWS infrastructure without deploying:
 

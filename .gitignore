@@ -4,3 +4,6 @@ cdk.out/
 *.tsbuildinfo
 .env*
 coverage/
+.next/
+next-env.d.ts
+.vercel/

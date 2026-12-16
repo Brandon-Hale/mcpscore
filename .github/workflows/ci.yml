@@ -26,5 +26,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm audit --prod
+      - name: Build website
+        run: pnpm --filter @mcpscore/web build
+        env:
+          NEXT_PUBLIC_API_URL: https://api.example.invalid
+          NEXT_TELEMETRY_DISABLED: "1"
       - name: Synthesise infrastructure
         run: pnpm synth --quiet

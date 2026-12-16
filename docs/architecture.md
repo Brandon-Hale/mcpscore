@@ -52,8 +52,10 @@ flowchart LR
 | `packages/core` | Scanner engine: connect, discover, rules, scoring, report schema. No AWS, no UI. | MCP SDK, Ajv, Zod |
 | `packages/cli` | Internal command-line tool for development and testing. Not published. | core |
 | `apps/api` | Lambda handlers and AWS data access. | core, AWS SDK, undici |
-| `apps/web` | Next.js frontend on Vercel (planned). | API over HTTP |
+| `apps/web` | Next.js + MUI website on Vercel. No workspace dependencies. | API over HTTP only |
 | `infra` | AWS CDK stack for everything in the AWS box above. | aws-cdk-lib |
+
+The website imports nothing from the other packages. It validates every API response against its own schema (`apps/web/src/lib/api.ts`), so it could live in a separate repository unchanged. The contract is documented in [api.md](api.md).
 
 `core` has no knowledge of where it runs. The CLI and the Lambda worker run identical scans and produce identical scores.
 
@@ -138,10 +140,21 @@ Full reports live in S3 (`reports/<scanId>.json`) because they can exceed Dynamo
 - **DynamoDB on-demand**: no idle cost, no server to manage. Trade-off: queries must be designed up front.
 - **Vercel for the frontend**: simplest Next.js hosting; the browser calls API Gateway directly with CORS restricted to the Vercel domain, so rate limits see the real client IP.
 
+## Website
+
+| Route | Rendering | Purpose |
+|---|---|---|
+| `/` | static | Scan form, what gets checked, how it works |
+| `/scan/[scanId]` | client, polls every 1.5 s | Progress, then redirects to the report; friendly message per `errorCode` |
+| `/report/[scanId]` | server | Score dial, category bars, issues with why/how to fix, tools table, badge snippet |
+| `/rules` | server, data cached 1 h | Every rule with rationale and remediation |
+| `/badge/[serverId]` | route handler, CDN cached 5 min | SVG badge for READMEs |
+
+Pages that need the API render on request, so a website build never depends on the API being reachable.
+
 ## Roadmap
 
 - AI rules (Claude API): description clarity, paraphrased prompt injection, overlapping tools. Results cached by `definitionsHash`.
-- Next.js web app with report pages and SVG badges.
 - Hosted API for CI checks (fail a PR when the score drops), using API keys issued by the website.
 - Sandboxed scans of npm/PyPI packages (fresh ECS Fargate task per scan, no inbound network).
 - Public leaderboard and nightly rescans (EventBridge Scheduler).
