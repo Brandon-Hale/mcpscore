@@ -21,7 +21,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "@types/aws-lambda": "^8.10.165",
+    "@types/aws-lambda": "^8.10.166",
     "tsx": "^4.23.16"
   }
 }
